@@ -1,60 +1,55 @@
-# mcs-ctrl-pi: adding Ontime, Uptime Kuma, single sign-on and Samba
+# mcs-ctrl-pi: adding Ontime, Uptime Kuma and a Samba share
 
 Step-by-step, in "show day first" order. It follows on from
 `PI-SETUP.md` (Caddy, dnsmasq, Docker, Homepage …) and the mcs-backup `INSTALL.md`
 (restic backups).
 
-Written 10 Dec 2026 against: Ontime v4.16, Uptime Kuma 2.5, Authelia 4.39, LLDAP 0.6.
-All have arm64 images.
+Written 10 Dec 2026 against: Ontime v4.16 and Uptime Kuma 2.5 (both have arm64 images).
 
 **Sized for this Pi: 4 GB of RAM, booting from the NVMe SSD.** The Omada controller and
 Paperless-ngx were left out on purpose (together they'd need about 2 GB). See
 [Not on the Pi](#not-on-the-pi-omada-and-paperless) at the end.
 
-No passwords, keys or tokens are in this file. Where one is needed you either choose it
-(`<…>`) or a command makes it straight into a file on the Pi. Put the ones you choose in the
-sealed envelope.
+No passwords, PINs or password hashes are in this file. Where one is needed it says `<…>`:
+choose it, type it in where shown, and put it in the sealed envelope.
 
 ## Contents
 
 0. [Before you start](#0-before-you-start)
 1. [Ontime (show timer and cue sheet)](#1-ontime)
 2. [Uptime Kuma (is everything up?)](#2-uptime-kuma)
-3. [Single sign-on: LLDAP + Authelia](#3-single-sign-on-lldap--authelia)
+3. [One shared login](#3-one-shared-login)
 4. [Samba share](#4-samba-share)
-5. [Optional: Snipe-IT logins from LLDAP](#5-optional-snipe-it-logins-from-lldap)
-6. [Backups for the new services](#6-backups-for-the-new-services)
-7. [Homepage tiles](#7-homepage-tiles)
-8. [Uptime Kuma monitors for the kit](#8-uptime-kuma-monitors-for-the-kit)
-9. [Full Caddyfile](#9-full-caddyfile)
-10. [Port map (updated)](#10-port-map-updated)
-11. [Updating with no internet](#11-updating-with-no-internet)
-12. [Troubleshooting](#12-troubleshooting)
+5. [Backups for the new services](#5-backups-for-the-new-services)
+6. [Homepage tiles](#6-homepage-tiles)
+7. [Uptime Kuma monitors for the kit](#7-uptime-kuma-monitors-for-the-kit)
+8. [Full Caddyfile](#8-full-caddyfile)
+9. [Port map (updated)](#9-port-map-updated)
+10. [Updating with no internet](#10-updating-with-no-internet)
+11. [Troubleshooting](#11-troubleshooting)
 
 [Not on the Pi: Omada and Paperless](#not-on-the-pi-omada-and-paperless)
 
-### What single sign-on covers (and what it can't)
+### Who logs in where
 
-One LLDAP account per person, and one Authelia login that works across every protected web page.
-Two LLDAP groups: **`crew`** (every student) and **`crew-admins`** (you, plus whoever runs the
-network).
+One crew login, **username `mcscrew`** and one password `<crew password>`, typed by hand into
+each service that has a login. It's set once and doesn't change, so nothing extra runs on the Pi
+to keep it in step. Put it in the sealed envelope.
 
-| Service | How it logs in | Who gets in |
-| --- | --- | --- |
-| Homepage dashboard | Authelia in front (Caddy `forward_auth`) | crew |
-| Uptime Kuma | Authelia in front; Kuma's own login turned off | crew |
-| Companion web UI | Authelia in front | crew |
-| Cockpit | Authelia in front, **then** the Pi's own login (Cockpit only knows Linux users) | crew-admins |
-| Snipe-IT (optional, section 5) | Same username and password via LDAP, but its own login page | crew |
-| LLDAP | Its own page; students use it to change their password | everyone (own account only) |
-| **Ontime** | **No SSO, on purpose.** Stage displays and the cue sheet must open with no login on show day. Ontime's own PIN locks the editor | anyone on the show network |
-| **Stage Door** | **No SSO.** Tablets use the production PIN | tablets |
-| **Samba** | **No SSO.** Windows/Mac file sharing can't use Authelia; it has its own accounts | `mcscrew` account |
+| Service | Login |
+| --- | --- |
+| Homepage dashboard | The crew login (Caddy asks for it: Homepage has no login of its own) |
+| Companion web UI | The crew login (Caddy asks for it) |
+| Uptime Kuma | The crew login (Kuma's own login) |
+| Samba share | The crew login |
+| Snipe-IT | Optional: a `mcscrew` user with the crew password (3.4). People who check kit out still want their own accounts |
+| Ontime | **No login**, on purpose: stage displays must open on show day. Ontime's own PIN `<Ontime PIN>` locks the editor |
+| Stage Door | **No login**: tablets use the production PIN, as now |
+| Cockpit | **The Pi's own `mcsdrama` login, not the crew one.** Cockpit logs in as a Linux user with `sudo`, so the crew password must never be the Pi's password |
 
-**Break-glass:** if Authelia is down, everything still works directly by address:
-Companion `http://10.102.10.30:8000`, Homepage `http://10.102.10.30:3000`,
-Ontime `http://10.102.10.30:4001`. Only the nice
-`*.mcs.home.arpa` names sit behind the login.
+**If the login gets in the way on show day**, everything also works directly by address with
+no login: Companion `http://10.102.10.30:8000`, Homepage `http://10.102.10.30:3000`,
+Ontime `http://10.102.10.30:4001`. Only the `*.mcs.home.arpa` names ask for the login.
 
 ---
 
@@ -79,9 +74,8 @@ check yours afterwards with `docker stats --no-stream` and `free -h`):
 | Already installed (Snipe-IT + MariaDB, Companion, Homepage, Stage Door, Caddy, Cockpit, Docker) | ~0.9 GB | ~1.2 GB |
 | Ontime | 0.1 GB | 0.15 GB |
 | Uptime Kuma | 0.15 GB | 0.2 GB |
-| LLDAP + Authelia | 0.06 GB | 0.1 GB |
 | Samba | 0.03 GB | 0.1 GB |
-| **Total** | **~1.3 GB** | **~1.8 GB** |
+| **Total** | **~1.2 GB** | **~1.7 GB** |
 
 That leaves over 2 GB of the 4 GB free for the system and file cache, so the swap file is a
 safety net (e.g. a Snipe-IT import or a big Samba copy), not something it should live in.
@@ -135,11 +129,7 @@ sudo systemctl restart docker      # restarts every container: do it now, not on
 
 (If `daemon.json` already exists, merge the two lines in by hand instead.)
 
-### 0.3 Shared bits
-
-```bash
-docker network create mcs-sso                       # LLDAP, Authelia and (optionally) Snipe-IT share this
-```
+### 0.3 DNS and Caddy
 
 No dnsmasq change is needed: the wildcard already points every new `*.mcs.home.arpa` name at
 the Pi.
@@ -191,7 +181,7 @@ curl -sI http://127.0.0.1:4001 | head -1      # HTTP/1.1 200 OK
 Add to `/etc/caddy/Caddyfile` (no login on this one, see the table above):
 
 ```caddy
-# Ontime (show timer and cue sheet). No SSO: displays must open without a login.
+# Ontime (show timer and cue sheet). No login: displays must open without one.
 ontime.mcs.home.arpa {
 	tls internal
 	reverse_proxy 127.0.0.1:4001
@@ -263,7 +253,7 @@ docker compose up -d
 curl -sI http://127.0.0.1:3001 | head -1
 ```
 
-### 2.2 Caddy (temporary, without SSO)
+### 2.2 Caddy and first login
 
 ```caddy
 # Uptime Kuma (status of the kit and the Pi's services)
@@ -274,251 +264,65 @@ uptime.mcs.home.arpa {
 ```
 
 Validate and reload. Open https://uptime.mcs.home.arpa, pick **SQLite** when asked for the
-database, and create an admin account `<your choice>` (keep it for the envelope).
-Leave Kuma's own login **on** until section 3.6, when Authelia takes over.
+database, and create the admin account as the crew login: username **`mcscrew`**, password
+`<crew password>`. Leave Kuma's own login on: it's the lock (Kuma only listens on 127.0.0.1, so
+Caddy is the only way in).
 
-Add the monitors now or later: the full list is in [section 8](#8-uptime-kuma-monitors-for-the-kit).
+Add the monitors now or later: the full list is in [section 7](#7-uptime-kuma-monitors-for-the-kit).
 
 ---
 
-## 3. Single sign-on: LLDAP + Authelia
+## 3. One shared login
 
-- **LLDAP** is the list of people and groups (a tiny LDAP server with a web page).
-- **Authelia** is the login page at `auth.mcs.home.arpa`. Caddy asks it "is this person logged
-  in and allowed here?" before showing a protected site. (It can also be an OIDC "Log in
-  with…" provider; nothing on this Pi needs that now.)
+### 3.1 Make the Caddy password hash
 
-Both together use about 60 MB. Authentik would do the same job but wants 1–2 GB, so it's the
-wrong fit for a 4 GB Pi.
-
-No email on the show network, so: **password resets are done by a crew-admin in LLDAP**, and
-Authelia writes any "email" it would have sent into a file instead.
-
-### 3.1 Folders and secrets
+Homepage and Companion have no login of their own, so Caddy asks for the crew login in front
+of them. Caddy stores only a one-way hash of the password:
 
 ```bash
-mkdir -p ~/sso/{authelia,lldap} && cd ~/sso
-umask 077
-mkdir -p secrets/authelia
-
-# LLDAP: two random secrets, plus the LLDAP admin password you choose (envelope)
-read -rsp 'Choose the LLDAP admin password: ' P; echo
-{
-  echo "LLDAP_JWT_SECRET=$(openssl rand -hex 32)"
-  echo "LLDAP_KEY_SEED=$(openssl rand -hex 32)"
-  echo "LLDAP_LDAP_USER_PASS=$P"
-} > secrets/lldap.env; unset P
-
-# Authelia: three random secrets
-for s in JWT_SECRET SESSION_SECRET STORAGE_ENCRYPTION_KEY; do
-  openssl rand -hex 64 > secrets/authelia/$s
-done
-chmod -R go-rwx secrets
-umask 022
+caddy hash-password          # type <crew password> twice; it prints a line starting $2a$
 ```
 
-Lose `STORAGE_ENCRYPTION_KEY` and Authelia's database can't be read (users would just re-register
-any 2FA). The backups in section 6 include `~/sso/secrets`.
+### 3.2 Add the `login` snippet
 
-### 3.2 LLDAP
-
-`~/sso/compose.yaml` (start with just LLDAP; Authelia is added in 3.4):
-
-```yaml
-services:
-  lldap:
-    image: lldap/lldap:stable
-    container_name: lldap
-    restart: unless-stopped
-    networks: [mcs-sso]
-    ports:
-      - "127.0.0.1:17170:17170"   # web UI (through Caddy). LDAP 3890 stays on the mcs-sso network only
-    env_file: ./secrets/lldap.env
-    environment:
-      TZ: Europe/London
-      LLDAP_LDAP_BASE_DN: dc=mcs,dc=home,dc=arpa
-      LLDAP_HTTP_URL: https://lldap.mcs.home.arpa
-    volumes:
-      - ./lldap:/data
-
-networks:
-  mcs-sso:
-    external: true
-```
-
-```bash
-docker compose up -d lldap
-docker logs lldap --tail 20
-```
-
-Caddy:
+Put this **at the top** of `/etc/caddy/Caddyfile`, before the first site, with the hash
+from 3.1 in place of `<hash>`:
 
 ```caddy
-# LLDAP: people and groups. Its own login; students use it to change their password.
-lldap.mcs.home.arpa {
-	tls internal
-	reverse_proxy 127.0.0.1:17170
-}
-```
-
-Validate, reload, then open https://lldap.mcs.home.arpa and log in as `admin` with the password
-from 3.1.
-
-1. **Groups → Create:** `crew`, `crew-admins`.
-2. **Users → Create** a service account **`authelia`** with a long random password (generate one:
-   `openssl rand -base64 30`). Add it to the built-in group **`lldap_strict_readonly`**. Save its
-   password straight into the Pi (it isn't needed anywhere else):
-   ```bash
-   read -rsp 'authelia LDAP password: ' P; echo; printf '%s' "$P" > ~/sso/secrets/authelia/LDAP_PASSWORD; unset P
-   chmod 600 ~/sso/secrets/authelia/LDAP_PASSWORD
-   ```
-3. **Users → Create** yourself, add to `crew` **and** `crew-admins`. LLDAP wants
-   an email address even though nothing is ever sent.
-4. Create each student: username, first/last name, an email (a school address is fine), a
-   temporary password; add to `crew`. Tell them to change it at https://lldap.mcs.home.arpa.
-5. A shared **`display`** user in `crew` is handy for the control-room TV showing Uptime Kuma.
-
-### 3.3 Authelia configuration
-
-```bash
-nano ~/sso/authelia/configuration.yml
-```
-
-`~/sso/authelia/configuration.yml` (no secrets in it: they come from `~/sso/secrets`):
-
-```yaml
-# Authelia for mcs.home.arpa. Secrets are passed in as *_FILE environment variables.
-theme: auto
-
-server:
-  address: 'tcp://:9091/'
-
-log:
-  level: info
-
-totp:
-  issuer: 'MCS Hall'
-
-authentication_backend:
-  password_reset:
-    disable: true            # no email here; reset passwords in LLDAP
-  ldap:
-    implementation: lldap
-    address: 'ldap://lldap:3890'
-    base_dn: 'dc=mcs,dc=home,dc=arpa'
-    user: 'uid=authelia,ou=people,dc=mcs,dc=home,dc=arpa'
-
-access_control:
-  default_policy: deny
-  rules:
-    # Admin-only pages
-    - domain:
-        - 'cockpit.mcs.home.arpa'
-      subject: 'group:crew-admins'
-      policy: one_factor
-    # Everyone in the crew
-    - domain:
-        - 'mcs.home.arpa'
-        - 'uptime.mcs.home.arpa'
-        - 'companion.mcs.home.arpa'
-      subject:
-        - 'group:crew'
-        - 'group:crew-admins'
-      policy: one_factor
-
-session:
-  cookies:
-    - domain: 'mcs.home.arpa'
-      authelia_url: 'https://auth.mcs.home.arpa'
-      default_redirection_url: 'https://mcs.home.arpa'
-  inactivity: '2h'
-  expiration: '12h'
-  remember_me: '1M'          # "Remember me" keeps a device (e.g. the control-room TV) logged in for a month
-
-regulation:
-  max_retries: 5
-  find_time: '2m'
-  ban_time: '5m'
-
-storage:
-  local:
-    path: '/config/db.sqlite3'
-
-notifier:
-  filesystem:
-    filename: '/config/notification.txt'   # "emails" (e.g. 2FA sign-up codes) land here
-```
-
-### 3.4 Run Authelia
-
-Add to `~/sso/compose.yaml`, under `services:` next to `lldap`:
-
-```yaml
-  authelia:
-    image: authelia/authelia:4.39
-    container_name: authelia
-    restart: unless-stopped
-    depends_on: [lldap]
-    networks: [mcs-sso]
-    ports:
-      - "127.0.0.1:9091:9091"
-    environment:
-      TZ: Europe/London
-      AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET_FILE: /secrets/JWT_SECRET
-      AUTHELIA_SESSION_SECRET_FILE: /secrets/SESSION_SECRET
-      AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE: /secrets/STORAGE_ENCRYPTION_KEY
-      AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD_FILE: /secrets/LDAP_PASSWORD
-    volumes:
-      - ./authelia:/config
-      - ./secrets/authelia:/secrets:ro
-```
-
-```bash
-cd ~/sso && docker compose up -d
-docker logs authelia --tail 30           # wants "Startup complete"; any config error is named here
-curl -s http://127.0.0.1:9091/api/health # {"status":"OK"}
-```
-
-### 3.5 Caddy: the login page and the `sso` snippet
-
-Put the snippet **at the top** of the Caddyfile (before the first site), and the Authelia site
-anywhere:
-
-```caddy
-# Ask Authelia before showing a protected site. Use with: import sso
-(sso) {
-	forward_auth 127.0.0.1:9091 {
-		uri /api/authz/forward-auth
-		copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
+# Crew login for sites with no login of their own. Use with: import login
+(login) {
+	basic_auth {
+		mcscrew <hash>
 	}
 }
-
-# Authelia login page
-auth.mcs.home.arpa {
-	tls internal
-	reverse_proxy 127.0.0.1:9091
-}
 ```
 
-Validate and reload. Open https://auth.mcs.home.arpa and log in as yourself: you should see
-"Logged in".
+Then add `import login` as the **first line inside** the `mcs.home.arpa` (Homepage) and
+`companion.mcs.home.arpa` blocks (full versions in [section 8](#8-full-caddyfile)). Validate and
+reload Caddy.
 
-### 3.6 Put the protected sites behind it
+Test in a private browser window: https://mcs.home.arpa should ask for a username and password.
+Tick "remember" (or save it in the browser) on crew laptops so it only asks once.
 
-Add `import sso` as the **first line inside** each of these site blocks (full versions in
-[section 9](#9-full-caddyfile)): `mcs.home.arpa` (Homepage), `uptime.mcs.home.arpa`,
-`companion.mcs.home.arpa`, `cockpit.mcs.home.arpa`. Validate and reload.
+### 3.3 The same login everywhere else
 
-Test in a private browser window: https://mcs.home.arpa should bounce to the Authelia page and
-back after logging in, and https://cockpit.mcs.home.arpa should refuse a `crew`-only user.
+| Where | What to do |
+| --- | --- |
+| Uptime Kuma | Already done in 2.2 |
+| Samba | Section 4.1 (`sudo smbpasswd -a mcscrew`) |
+| Ontime | Its own PIN (1.3); Ontime has no usernames |
 
-Then turn off Uptime Kuma's own login (Authelia is now the lock, and Kuma only listens on
-127.0.0.1): **Settings → Security → Disable Auth**, confirm with the admin password.
+### 3.4 Optional: Snipe-IT
 
-**Optional, admins only:** change the first rule's `policy` to `two_factor` and register an
-authenticator app at https://auth.mcs.home.arpa. The sign-up code arrives in
-`~/sso/authelia/notification.txt` (`cat` it) instead of an email. TOTP depends on the clock,
-which chrony keeps right.
+Snipe-IT → **People → Create New**: username `mcscrew`, password `<crew password>`, and give
+it the permissions crew should have (e.g. view and check out assets, no admin). Keep your own
+Snipe-IT admin account separate.
+
+### 3.5 If the password ever has to change
+
+Change it in four places: `caddy hash-password` → new hash in the `login` snippet (reload
+Caddy); Uptime Kuma **Settings → Security → Change Password**; `sudo smbpasswd mcscrew`;
+Snipe-IT if you made the user. Then update the envelope.
 
 ---
 
@@ -527,8 +331,7 @@ which chrony keeps right.
 A Windows/Mac network folder on the Pi for moving files between the Nomad, the QLab Mac and
 crew laptops, on the show network.
 
-Samba can't use Authelia or LLDAP logins (it needs Windows-style password hashes LLDAP doesn't
-keep), so it has **one shared crew account** and your own account.
+It uses the **crew login** (`mcscrew`) for everyone, plus your own `mcsdrama` account.
 
 ### 4.1 Install
 
@@ -538,12 +341,12 @@ sudo mkdir -p /srv/samba/crew
 sudo chown mcsdrama:mcsdrama /srv/samba/crew
 ```
 
-Add the shared login (a Linux account that can't log in to the Pi itself), then give it and you
-Samba passwords (envelope):
+Add the crew login as a Linux account that **can't** log in to the Pi itself, then give it the
+crew password in Samba (and give yourself a Samba password too):
 
 ```bash
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin mcscrew
-sudo smbpasswd -a mcscrew
+sudo smbpasswd -a mcscrew     # <crew password>
 sudo smbpasswd -a mcsdrama
 ```
 
@@ -595,48 +398,13 @@ in Snipe-IT (attach it to the asset) or the Wolfson Drive folders.
 
 ---
 
-## 5. Optional: Snipe-IT logins from LLDAP
-
-Not true single sign-on (Snipe-IT still shows its own login page), but the **same username and
-password**, and leavers are switched off in one place.
-
-1. Put Snipe-IT's app on the SSO network. `~/snipeit/docker-compose.override.yml`:
-   ```yaml
-   services:
-     app:
-       networks: [default, mcs-sso]
-   networks:
-     mcs-sso:
-       external: true
-   ```
-   `cd ~/snipeit && docker compose up -d`
-2. In LLDAP, create a service user `snipeit` (random password) in `lldap_strict_readonly`.
-3. Snipe-IT → **Admin → Settings → LDAP**:
-
-| Field | Value |
-| --- | --- |
-| LDAP Integration / Password Sync | on / on |
-| LDAP Server | `ldap://lldap:3890` |
-| Bind Username | `uid=snipeit,ou=people,dc=mcs,dc=home,dc=arpa` |
-| Bind Password | the `snipeit` user's password |
-| Base Bind DN | `ou=people,dc=mcs,dc=home,dc=arpa` |
-| LDAP Filter | `&(objectClass=person)(memberOf=cn=crew,ou=groups,dc=mcs,dc=home,dc=arpa)` |
-| Username Field | `uid` |
-| Last Name / First Name / Email | `sn` / `givenname` / `mail` |
-
-Test with **Test LDAP Synchronisation** and **Test LDAP Login**, then **People → LDAP Sync**.
-Keep your existing local Snipe-IT admin as the break-glass login. Synced users have no
-permissions until you give them a group in Snipe-IT.
-
----
-
-## 6. Backups for the new services
+## 5. Backups for the new services
 
 The hourly `mcs-backup` already snapshots the Pi. Two additions: a small "extras" step that
 makes safe copies of the new databases just before each run, and the new folders in
 `backup.conf`.
 
-### 6.1 The extras step
+### 5.1 The extras step
 
 ```bash
 sudo nano /usr/local/sbin/mcs-backup-extras
@@ -665,8 +433,6 @@ copy_sqlite() {   # copy_sqlite <name> <live database>: consistent copy, made as
 }
 
 copy_sqlite uptime-kuma.db   "$H/uptime-kuma/data/kuma.db"
-copy_sqlite authelia.sqlite3 "$H/sso/authelia/db.sqlite3"
-copy_sqlite lldap.db         "$H/sso/lldap/users.db"
 exit 0
 ```
 
@@ -682,7 +448,7 @@ sudo systemctl daemon-reload
 sudo /usr/local/sbin/mcs-backup-extras          # try it: every line should say ok (or skip, for anything not installed yet)
 ```
 
-### 6.2 Add the folders to backup.conf
+### 5.2 Add the folders to backup.conf
 
 `sudo nano /etc/mcs-backup/backup.conf`, and add these lines inside `PI_PATHS=( … )`, before the
 closing `)`:
@@ -695,10 +461,6 @@ closing `)`:
   "$PI_HOME/ontime/compose.yaml"
   "$PI_HOME/ontime/data"                       # Ontime projects and settings (plain files)
   "$PI_HOME/uptime-kuma/compose.yaml"
-  "$PI_HOME/sso/compose.yaml"
-  "$PI_HOME/sso/authelia/configuration.yml"
-  "$PI_HOME/sso/secrets"                       # inside the encrypted repository only
-  "$PI_HOME/snipeit/docker-compose.override.yml"
   /etc/samba/smb.conf
   /var/lib/samba/private                       # Samba accounts (hashed passwords)
   /etc/docker/daemon.json
@@ -712,21 +474,20 @@ sudo mcs-backup run                              # "skipping … (not there)" on
 sudo mcs-backup status
 ```
 
-Live databases (`~/uptime-kuma/data`, `~/sso/lldap`, `~/sso/authelia/db.sqlite3`) are deliberately **not** copied raw: a copy taken while
-they're being written can be broken. The safe copies above are what you restore from.
+Kuma's live database folder is deliberately **not** in `PI_PATHS`: a raw copy taken while
+it's being written can be broken, so the safe copy above is what you restore from. (The Caddyfile, with the login hash, is already backed up as `/etc/caddy`.)
 
-### 6.3 Restoring (short version)
+### 5.3 Restoring (short version)
 
 | Service | Restore |
 | --- | --- |
 | Ontime | Put `ontime/data` back, `docker compose up -d` |
 | Uptime Kuma | Stop it, copy `uptime-kuma.db` to `~/uptime-kuma/data/kuma.db`, start it |
-| LLDAP / Authelia | Stop `~/sso`, copy `lldap.db` → `~/sso/lldap/users.db`, `authelia.sqlite3` → `~/sso/authelia/db.sqlite3`, put `secrets` back, start |
 | Samba | Put `smb.conf` and `/var/lib/samba/private` back, restart `smbd` |
 
 ---
 
-## 7. Homepage tiles
+## 6. Homepage tiles
 
 Add to `~/homepage/config/services.yaml` (keep the existing groups; this adds to them):
 
@@ -753,7 +514,7 @@ Add to `~/homepage/config/services.yaml` (keep the existing groups; this adds to
         widget:
           type: uptimekuma
           url: http://127.0.0.1:3001
-          slug: show                 # the status page made in section 8.3
+          slug: show                 # the status page made in section 7.3
     - Files (Samba):
         href: smb://10.102.10.30/Crew
         description: \\10.102.10.30\Crew, user mcscrew
@@ -763,10 +524,6 @@ Add to `~/homepage/config/services.yaml` (keep the existing groups; this adds to
         href: https://snipeit.mcs.home.arpa
         description: Asset tracking
         siteMonitor: http://127.0.0.1:8080
-    - Accounts:
-        href: https://lldap.mcs.home.arpa
-        description: Change your password; admins add crew
-        siteMonitor: http://127.0.0.1:17170
     - Cockpit:
         href: https://cockpit.mcs.home.arpa
         description: Pi admin
@@ -780,12 +537,12 @@ Homepage reloads `services.yaml` by itself.
 
 ---
 
-## 8. Uptime Kuma monitors for the kit
+## 7. Uptime Kuma monitors for the kit
 
 https://uptime.mcs.home.arpa → **Add New Monitor**. Heartbeat 30 s for show kit, 60 s for the
 Pi's services; "Retries" 2 so one lost ping doesn't flash red.
 
-### 8.1 Show kit (type **Ping**)
+### 7.1 Show kit (type **Ping**)
 
 | Name | Address | Notes |
 | --- | --- | --- |
@@ -803,7 +560,7 @@ from CONTROL (test T2: "No reply"). The Pi would need a leg in VLAN 10 to see th
 on the sACN network; not worth it. If the Nomad's CONTROL side is up and Eos shows the XNODE
 online, that's your check.
 
-### 8.2 Pi services
+### 7.2 Pi services
 
 | Name | Type | Target |
 | --- | --- | --- |
@@ -813,8 +570,6 @@ online, that's your check.
 | Snipe-IT | HTTP(s) | `http://127.0.0.1:8080` |
 | Homepage | HTTP(s) | `http://127.0.0.1:3000` |
 | Cockpit | HTTP(s) | `http://127.0.0.1:9090` |
-| Authelia | HTTP(s) – Keyword `OK` | `http://127.0.0.1:9091/api/health` |
-| LLDAP | TCP Port | `127.0.0.1` port `17170` |
 | Caddy (HTTPS) | TCP Port | `127.0.0.1` port `443` |
 | DNS (dnsmasq) | DNS | hostname `snipeit.mcs.home.arpa`, resolver `127.0.0.1`, port 53, record A |
 | Time (chrony) | NTP | `127.0.0.1` port 123 |
@@ -823,91 +578,76 @@ online, that's your check.
 
 (For Stage Door, set the keyword to whatever `curl -s http://127.0.0.1:8787/health` returns.)
 
-### 8.3 Status page for the control-room screen
+### 7.3 Status page for the control-room screen
 
 **Status Pages → New Status Page**: name `MCS Show Network`, slug **`show`**. Add two groups,
 *Show kit* and *Pi services*, with the monitors above. Open
-`https://uptime.mcs.home.arpa/status/show` on the control-room TV, log in once as the `display`
-user with "Remember me" ticked.
+`https://uptime.mcs.home.arpa/status/show` on the control-room TV. Status pages open
+without a login, so the TV needs nothing typed in.
 
 There's no email or phone push on an air-gapped network, so this page (and the Homepage widget)
 is how you find out. Kuma 2.5 can't send alerts anywhere offline without another service.
 
 ---
 
-## 9. Full Caddyfile
+## 8. Full Caddyfile
 
 `/etc/caddy/Caddyfile` with everything from PI-SETUP.md plus this guide:
 
 ```caddy
 # MCS control Pi. Every HTTPS site uses Caddy's own CA (tls internal).
 
-# Ask Authelia before showing a protected site. Use with: import sso
-(sso) {
-	forward_auth 127.0.0.1:9091 {
-		uri /api/authz/forward-auth
-		copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
+# Crew login for sites with no login of their own. Use with: import login
+(login) {
+	basic_auth {
+		mcscrew <hash from caddy hash-password>
 	}
 }
 
-# Authelia login page
-auth.mcs.home.arpa {
-	tls internal
-	reverse_proxy 127.0.0.1:9091
-}
-
-# LLDAP: people and groups (own login)
-lldap.mcs.home.arpa {
-	tls internal
-	reverse_proxy 127.0.0.1:17170
-}
-
-# Dashboard (crew)
+# Dashboard (crew login)
 mcs.home.arpa {
 	tls internal
-	import sso
+	import login
 	reverse_proxy 127.0.0.1:3000
 }
 
-# Ontime (no SSO: displays must open without a login)
+# Ontime (no login: displays must open without one; Ontime PIN locks the editor)
 ontime.mcs.home.arpa {
 	tls internal
 	reverse_proxy 127.0.0.1:4001
 }
 
-# Bitfocus Companion (crew): Host and Origin must look local or the /trpc websocket is refused
+# Bitfocus Companion (crew login): Host and Origin must look local or the /trpc websocket is refused
 companion.mcs.home.arpa {
 	tls internal
-	import sso
+	import login
 	reverse_proxy 127.0.0.1:8000 {
 		header_up Host 127.0.0.1:8000
 		header_up Origin http://127.0.0.1:8000
 	}
 }
 
-# Stage Door (no SSO: tablets use the production PIN)
+# Stage Door (no login here: tablets use the production PIN)
 stagedoor.mcs.home.arpa {
 	tls internal
 	reverse_proxy 127.0.0.1:8787
 }
 
-# Uptime Kuma (crew; Kuma's own login is off)
+# Uptime Kuma (its own login, with the crew login)
 uptime.mcs.home.arpa {
 	tls internal
-	import sso
 	reverse_proxy 127.0.0.1:3001
 }
 
-# Snipe-IT (own login, optionally LDAP)
+# Snipe-IT (own login)
 snipeit.mcs.home.arpa {
 	tls internal
 	reverse_proxy 127.0.0.1:8080
 }
 
-# Cockpit (admins, then the Pi's own login); cockpit.conf allows unencrypted from the proxy
+# Cockpit (the Pi's own mcsdrama login); cockpit.conf allows unencrypted from the proxy
 cockpit.mcs.home.arpa {
 	tls internal
-	import sso
 	reverse_proxy 127.0.0.1:9090
 }
 
@@ -920,7 +660,7 @@ http://certs.mcs.home.arpa {
 
 ---
 
-## 10. Port map (updated)
+## 9. Port map (updated)
 
 Replaces the table in PI-SETUP.md section 1. **New** rows are marked.
 
@@ -934,21 +674,18 @@ Replaces the table in PI-SETUP.md section 1. **New** rows are marked.
 | **445** | **Samba** | all | `\\10.102.10.30\Crew` |
 | 3000 | Homepage | all (host network) | https://mcs.home.arpa |
 | **3001** | **Uptime Kuma** | 127.0.0.1 | https://uptime.mcs.home.arpa |
-| **3890** | **LLDAP (LDAP)** | `mcs-sso` Docker network only | – |
 | **4001** | **Ontime** | all | https://ontime.mcs.home.arpa, http://10.102.10.30:4001 |
 | 8000 | Companion | all | https://companion.mcs.home.arpa |
 | 8080 | Snipe-IT | 127.0.0.1 | https://snipeit.mcs.home.arpa |
 | 8787 | Stage Door | 127.0.0.1 | https://stagedoor.mcs.home.arpa |
 | **8888/udp** | **Ontime OSC in** | all | – |
 | 9090 | Cockpit | all | https://cockpit.mcs.home.arpa |
-| **9091** | **Authelia** | 127.0.0.1 | https://auth.mcs.home.arpa |
-| **17170** | **LLDAP (web)** | 127.0.0.1 | https://lldap.mcs.home.arpa |
 
 Still free and easy to remember for later: 3002–3999, 5000–7999, 8100–8700.
 
 ---
 
-## 11. Updating with no internet
+## 10. Updating with no internet
 
 Easiest: bring the Pi home (or patch it to the home network), then for each service:
 
@@ -957,8 +694,8 @@ cd ~/<service> && docker compose pull && docker compose up -d
 docker image prune -f
 ```
 
-(`<service>` = `ontime`, `uptime-kuma`, `sso`.) Read the release notes before a major-version
-jump (Ontime v4 → v5, Authelia 4.39 → 4.40, Uptime Kuma 2 → 3); the image tags here are pinned
+(`<service>` = `ontime`, `uptime-kuma`.) Read the release notes before a major-version
+jump (Ontime v4 → v5, Uptime Kuma 2 → 3); the image tags here are pinned
 to the current major version so `pull` never jumps one by itself.
 
 If the Pi can't leave the hall: on any internet-connected computer with Docker,
@@ -979,19 +716,16 @@ Never update on a show week: `docker compose pull` gets whatever is newest.
 
 ---
 
-## 12. Troubleshooting
+## 11. Troubleshooting
 
 Start with the checks in PI-SETUP.md section 14 (`docker ps -a`, `ss -tlnp`, `curl` the local
 port, then the name).
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Protected page says **401** or a blank page, no redirect to login | Authelia down, or `uri` wrong in the `sso` snippet | `docker logs authelia`; `curl http://127.0.0.1:9091/api/health` |
-| Login works but you bounce back to the login page | Cookie domain mismatch, or the device's clock is far out | `session.cookies.domain` must be `mcs.home.arpa`; check the device's time |
-| "Unauthorized" after logging in | Your user isn't in the group that rule needs | Add them to `crew` / `crew-admins` in LLDAP; log out and in |
-| Authelia won't start: "error loading secret" | A `*_FILE` secret missing or empty | `ls -l ~/sso/secrets/authelia`; recreate the missing one (3.1) |
+| Browser keeps asking for the login, or "401" | Wrong password, or the hash in the `login` snippet was pasted wrong | Re-run `caddy hash-password`, paste the new hash, validate and reload Caddy |
+| Companion page asks for the login over and over | Browser not sending the login on the websocket (rare) | Use `http://10.102.10.30:8000` on that device |
 | Pi slow, `free -h` shows lots of swap in use | A container using far more than its share | `docker stats --no-stream`; restart the culprit; check the RAM table in 0.1 |
-| Authelia: LDAP "invalid credentials" | `authelia` LLDAP password and `LDAP_PASSWORD` file differ | Reset it in LLDAP, rewrite the file, `docker compose restart authelia` |
 | Uptime Kuma pings all red | Container can't ping | It must be `network_mode: host`; `docker exec uptime-kuma ping -c1 10.102.10.10` |
 | Ontime timers don't move through the name | Websocket blocked | Caddy handles websockets by default; try `http://10.102.10.30:4001`, check `journalctl -u caddy` |
 | Samba "access denied" | No Samba password for that user | `sudo smbpasswd -a mcscrew`; `sudo smbstatus` |
