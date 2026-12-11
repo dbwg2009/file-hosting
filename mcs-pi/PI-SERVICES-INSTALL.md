@@ -193,11 +193,12 @@ Validate and reload Caddy.
 ### 1.3 Set it up
 
 1. Open https://ontime.mcs.home.arpa/editor.
-2. **Settings → App settings:** set a **PIN** for the editor/cue sheet/operator views. Ontime's
-   own docs are frank that this is "a basic level of protection": anyone on the network can still
-   send it commands. That's acceptable on the air-gapped show network, and it's why the Pi is
-   never put on the school network.
-3. Build the running order (or import a spreadsheet: **Editor → Import**).
+2. **⚙ (top left) → General settings:** set an **Editor pin code** and an **Operator pin code**
+   (the second one protects the cuesheet and operator views). Ontime's own docs are frank that
+   this is "a basic level of protection": anyone on the network can still send it commands.
+   That's acceptable on the air-gapped show network, and it's why the Pi is never put on the
+   school network. The PINs are saved in each project, so set them again after loading a new one.
+3. Load a running order: the example in 1.5, or build one (walkthrough in 1.6).
 4. Ontime takes its time from the Pi, which chrony keeps right.
 
 ### 1.4 Show day URLs
@@ -244,57 +245,105 @@ The project info (doors, interval, running time) shows on the backstage and info
   the two "Scenes and dialogue" allowances).
 - Fill in the LX and Sound columns with your cue numbers if that's useful to the crew.
 
-**Load it**
+How to load and run it is in the walkthrough below.
 
-Either copy it into Ontime's projects folder on the Pi:
+### 1.6 Walkthrough: using Ontime
 
-```bash
-scp addams-family-ontime.json mcsdrama@mcs-ctrl-pi:~/ontime/data/projects/
-```
+Checked against Ontime 4.16 with the Addams Family file loaded.
 
-then in the editor open the project list (**Settings → Project**) and load it; or use **Import**
-in that same project list and pick the file from your laptop. Set the editor PIN again
-afterwards (1.3): it's stored in the project, and this file has none.
+#### A. Find your way round the editor
 
-For a second performance or a matinee, **duplicate** the project in the project list and change
-the start times, so each show keeps its own record of how late it ran.
+Open `https://ontime.mcs.home.arpa/editor` on the stage manager's laptop.
 
-**Run the show**
+| Where | What it is |
+| --- | --- |
+| Top bar | Scheduled start/end, expected end, **Progress** (e.g. 5 of 33), **Over / Under** (how late or early you are), and the time now |
+| ⋮⋮⋮ (top left) | Menu: every view (Timer, Backstage, Countdown, Project Info…), the **stage** preset, and **This screen** options (Fullscreen, Keep Awake, Rename Client) |
+| ⚙ (top left) | Settings: PINs, **Manage projects**, custom fields, URL presets, **Runtime report** |
+| Left, top: playback | Big timer. The big button says **Start**, then **Next** once the show is running. Below it: ▶ start, ⏸ pause, ⏮ previous, ⏭ load next, **Roll**, ↻ restart this cue, ■ stop. The **−/+** buttons add or take away the time in the box above them |
+| Left, middle: aux timers | Three spare countdowns, named *Quick change*, *Interval* and *Reset* in this file |
+| Left, bottom: messages | **Timer Message** (big text on the stage timer) and **Secondary Message** (smaller line), each with an 👁 button to show or hide it, plus **Blink** and **Blackout screen** |
+| Centre: the running order | **Run / Edit** (Edit lets you change things), **List / Table** (Table shows the Scene/LX/Sound columns), **Absolute / Relative** times |
+| Right | Keyboard shortcuts |
 
-1. Before house open: load the first event (**PRE** or **HO**) in the editor. Nothing moves
-   until you press start.
-2. On each song: press **Start/Next** in the editor's playback controls (or the Stream Deck
-   button below). The current song, its countdown and what's next update on every screen.
-3. Running late is fine: Ontime shows how far over or under you are and moves the expected
-   times for everything after.
-4. **Messages:** type a timer message in the editor's message panel (e.g. "HOLD", "5 minutes to
-   Act 2") and switch it on: it appears on the stage timer. Switch it off when done.
-5. At the end of Act 1, start **INT** for the interval countdown. Start **2.0** for Act 2.
+#### B. Load the show (once)
 
-**Screens**
+1. Copy the file to the Pi:
+   `scp addams-family-ontime.json mcsdrama@mcs-ctrl-pi:~/ontime/data/projects/`
+   (or skip this and use **Import** in the next step to upload it from your laptop).
+2. **⚙ → Manage projects** → click **addams-family** to load it (or **Import** → pick the file).
+3. **⚙ → General settings** → set the Editor and Operator pin codes again.
+
+#### C. Make it match your show
+
+1. Click **Edit** above the running order.
+2. **Rename, add or delete songs:** click a title to edit it. Select an event and press
+   **Alt+E** to add one below it, **Ctrl+D** to copy it, **Alt+Backspace** to delete it, and
+   **Alt+Ctrl+↑/↓** to move it.
+3. **Lengths:** click an event's duration (the third time box) and type the new length, e.g.
+   `00:04:30`. The 🔗 between start and end means "start when the previous one ends", so
+   everything after moves along. The 🔒 means the duration stays fixed if you change the start.
+4. **Performance times:** only three events have a fixed start: **PRE** (crew call),
+   **HO** (house open) and **1.0** (curtain up). Change those three for a different start time,
+   e.g. a 14:00 matinee.
+5. **Crew columns:** switch to **Table** and type into the Scene, LX and Sound columns.
+6. **One project per performance:** in **⚙ → Manage projects**, open the project's menu and
+   choose **Duplicate** for each night or matinee, so each keeps its own record of how it ran.
+7. Click **Run** when you've finished, so nothing gets changed by accident on the night.
+
+#### D. Set up the screens (before the half)
+
+1. On each screen, open its URL from the table below.
+2. **⋮⋮⋮ → This screen:** turn on **Fullscreen** and **Keep Awake** (stops tablets and laptops
+   going to sleep), and **Rename Client** to something like "Stage left TV".
+3. From the SM laptop, **⚙ → Manage clients** shows every connected screen by that name.
 
 | Screen | URL | Shows |
 | --- | --- | --- |
-| Stage manager / prompt desk | `https://ontime.mcs.home.arpa/editor` | Everything, plus control |
-| Stage display (sightline TV) | `http://10.102.10.30:4001/timer` or the **stage** preset in the views menu | Current song, big countdown, messages |
-| Backstage / green room | `http://10.102.10.30:4001/backstage` | Running order, what's on now and next, project info |
-| Crew iPads and laptops | `https://ontime.mcs.home.arpa/cuesheet` | The whole running order with the Scene/LX/Sound columns |
-| One department | `https://ontime.mcs.home.arpa/op` | Operator view; pick the column (e.g. LX) to follow |
-| Front of house | `http://10.102.10.30:4001/countdown` | Count down to a chosen event, e.g. the end of the interval |
+| Stage manager | `https://ontime.mcs.home.arpa/editor` | Everything, plus control |
+| Stage display (sightline TV) | `http://10.102.10.30:4001/timer`, or **stage** in the ⋮⋮⋮ menu | Big countdown for the current song, NOW and NEXT, messages |
+| Backstage / green room | `http://10.102.10.30:4001/backstage` | Running order, what's on now and next, the project info (doors, interval) |
+| Crew iPads and laptops | `https://ontime.mcs.home.arpa/cuesheet` | The whole running order with Scene/LX/Sound. Opens in **Edit**: the Operator PIN stops changes, or tap **Run** |
+| One department | `https://ontime.mcs.home.arpa/op` | Operator view following one column (e.g. LX) |
+| Front of house | `http://10.102.10.30:4001/countdown` | Count down to a chosen cue, e.g. the end of the interval |
 
 Use the plain `http://10.102.10.30:4001/…` address on screens that haven't got the Caddy root
 certificate.
 
-**Stream Deck (Companion)**
+#### E. Run the show
 
-With the Ontime connection from 1.4 added, make a page of buttons from its actions, such as
-**Start next** (the GO button), **Pause**, **Previous**, **Add time +1 min**, **Show/hide timer
-message**, and **Load event** by cue (`INT`, `2.0`). Its feedbacks can colour a button amber/red
-as the timer runs down.
+1. **Crew call (17:30):** click **PRE** in the running order to select it, then press **Start**.
+2. **House open:** press **Next**. **HO** counts down to 18:55 (it counts to its end time, not
+   for 25 minutes), so the house-open clock is right whenever you start it.
+3. **Clearance:** press **Next** at beginners for **CLR**.
+4. **Curtain up:** press **Next** for **1.0 Overture**, then **Next** at the start of every
+   song. The rows marked CALL and NOTES are skipped automatically.
+5. **Running late:** **Over / Under** in the top bar shows how far off you are, and every screen's
+   expected times move with it. Nothing to do unless you want to: **+** adds the time in the box
+   above it (5 minutes as supplied; change the box to `00:01:00` for smaller steps) to the
+   current song if a scene is overrunning.
+6. **Holds and calls:** type in **Timer Message** (e.g. `HOLD`, `5 minutes to Act 2`) and press
+   its 👁 to show it on the stage timer; press 👁 again to hide it. **Blink** flashes it.
+   **Blackout screen** blanks the stage screens.
+7. **Quick change:** set **Aux 1: Quick change** to the time you need and press its ▶. To show it
+   on the stage timer, choose it in the message panel's dropdown and press **Show secondary**.
+8. **Interval:** press **Next** at the end of Act 1 for **INT** (amber at 5 minutes left, red at 2).
+   Press **Next** for **2.0** when Act 2 starts.
+9. **End:** **Next** for **BOW**, then **OUT**, then ■ **stop**.
 
-If a button ever misbehaves, Ontime's HTTP commands work from Companion's generic HTTP
-connection too (these were tested on 4.16): `http://127.0.0.1:4001/api/start/next`,
-`/api/start/cue/INT` (any cue), `/api/stop`.
+**Don't press Roll on show night.** Roll runs the cues by the clock, on their own, which suits a
+conference, not a musical where the SM calls each cue.
+
+**Stream Deck:** with the Ontime connection from 1.4 added in Companion, use its actions to make
+a GO button (**Start next**), plus **Pause**, **Previous**, **Add time**, **Show/hide timer
+message** and **Load event** by cue (`INT`, `2.0`). If a button ever misbehaves, Ontime's HTTP
+commands also work from Companion's generic HTTP connection (tested on 4.16):
+`http://127.0.0.1:4001/api/start/next`, `/api/start/cue/INT` (any cue), `/api/stop`.
+
+#### F. After each performance
+
+**⚙ → Runtime report** shows how long each song and scene really took against the plan. Use it to
+correct the durations (C3) before the next performance, so tomorrow's Over/Under is accurate.
 
 ---
 
