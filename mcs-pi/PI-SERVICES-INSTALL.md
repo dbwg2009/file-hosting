@@ -5,7 +5,7 @@ Step-by-step, in "show day first" order. It follows on from
 (restic backups).
 
 Written 10 Dec 2026 against: Ontime v4.16 and Uptime Kuma 2.5 (both have arm64 images).
-Section 12 (landing page and sign-in pop-up) added 12 Dec 2026.
+Section 12 (landing page and sign-in pop-up) added 12 Dec 2026; Caddy blocks checked on Caddy 2.6.2 and 2.10.2.
 
 **Sized for this Pi: 4 GB of RAM, booting from the NVMe SSD.** The Omada controller and
 Paperless-ngx were left out on purpose (together they'd need about 2 GB). See
@@ -415,13 +415,17 @@ caddy hash-password          # type <crew password> twice; it prints a line star
 
 ### 3.2 Add the `login` snippet
 
-Put this **at the top** of `/etc/caddy/Caddyfile`, before the first site, with the hash
-from 3.1 in place of `<hash>`:
+Put this near the top of `/etc/caddy/Caddyfile`, before the first site, with the hash from 3.1
+in place of `<hash>`. If the file starts with a global options block (a bare `{ … }`, added in
+12.2), the snippet goes **after** that block, never above it.
+
+`basicauth` is the spelling every Caddy 2 version understands. Caddy 2.8 and later also accept
+`basic_auth`; the old spelling still works there (it may log a note that it's deprecated).
 
 ```caddy
 # Crew login for sites with no login of their own. Use with: import login
 (login) {
-	basic_auth {
+	basicauth {
 		mcscrew <hash>
 	}
 }
@@ -734,7 +738,8 @@ is how you find out. Kuma 2.5 can't send alerts anywhere offline without another
 ```caddy
 # MCS control Pi. Every HTTPS site uses Caddy's own CA (tls internal).
 
-# Global options: must come first. mcs-portal says which names may get an on-demand certificate.
+# Global options: MUST be the first block in the file (only comments above it).
+# mcs-portal says which names may get an on-demand certificate.
 {
 	on_demand_tls {
 		ask http://127.0.0.1:8099/ask
@@ -743,7 +748,7 @@ is how you find out. Kuma 2.5 can't send alerts anywhere offline without another
 
 # Crew login for sites with no login of their own. Use with: import login
 (login) {
-	basic_auth {
+	basicauth {
 		mcscrew <hash from caddy hash-password>
 	}
 }
@@ -809,15 +814,19 @@ http://info.mcs.home.arpa {
 # Every other plain-HTTP name: the phones' "is there internet?" checks, and anything typed in
 http:// {
 	reverse_proxy 127.0.0.1:8099
-	# If mcs-portal is down: tell every device "all fine", so nothing pops up mid-show
-	handle_errors 502 503 504 {
-		@android path */generate_204 */gen_204
-		respond @android 204
-		@windows path /connecttest.txt
-		respond @windows "Microsoft Connect Test" 200
-		@ncsi path /ncsi.txt
-		respond @ncsi "Microsoft NCSI" 200
-		respond "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>" 200
+	# If mcs-portal is down: tell every device "all fine", so nothing pops up mid-show.
+	# (Written to work on older Caddy too: "handle_errors 502 503 504" needs Caddy 2.8 or later.)
+	handle_errors {
+		@down expression `{err.status_code} in [502, 503, 504]`
+		handle @down {
+			@android path */generate_204 */gen_204
+			respond @android 204
+			@windows path /connecttest.txt
+			respond @windows "Microsoft Connect Test" 200
+			@ncsi path /ncsi.txt
+			respond @ncsi "Microsoft NCSI" 200
+			respond "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>" 200
+		}
 	}
 }
 
@@ -910,6 +919,9 @@ port, then the name).
 | Pop-up appears on a QLab Mac or iPad mid-show | That device has an address inside the Wi-Fi pool | Give it a reservation outside .50–.250, or tap Continue once on it |
 | Landing page shows "Show info isn't available" | Ontime stopped, or no project loaded | `docker ps`; load the show in Ontime |
 | Pi can't reach the internet at home | The 12.3 lines are active at home | Comment them out again and restart dnsmasq |
+| `caddy validate`: "server block without any key is global configuration, and if used, it must be first" | The `{ on_demand_tls … }` block isn't the first block in the Caddyfile | Move it to the very top (only comments above it), or merge its lines into the existing top `{ }` block |
+| `caddy validate`: "Wrong argument count or unexpected line ending after '502'" | An older copy of 12.2 with `handle_errors 502 503 504`, on Caddy older than 2.8 | Use the `handle_errors { @down expression … }` version in 12.2 |
+| `caddy validate`: "unrecognized directive: basic_auth" | Caddy older than 2.8 | Spell it `basicauth` (3.2) |
 
 ## 12. Landing page and sign-in pop-up
 
@@ -983,8 +995,14 @@ page".
 
 ### 12.2 Caddy
 
-Add to `/etc/caddy/Caddyfile`. The **global options block must be the very first thing in the
-file**, before the `(login)` snippet:
+Add to `/etc/caddy/Caddyfile`. Check your version first with `caddy version`: this works on
+Caddy 2.6 and later.
+
+**The global options block (the one that starts with a bare `{`) must be the very first block in
+the file.** Only comments may come above it: not the `(login)` snippet, not any site. If it's
+anywhere else, `caddy validate` stops with *"server block without any key is global
+configuration, and if used, it must be first"*. If your file already starts with a `{ … }` block,
+don't add a second one: put the `on_demand_tls { … }` lines inside the existing block.
 
 ```caddy
 {
@@ -1006,15 +1024,19 @@ http://info.mcs.home.arpa {
 # Every other plain-HTTP name: the phones' "is there internet?" checks, and anything typed in
 http:// {
 	reverse_proxy 127.0.0.1:8099
-	# If mcs-portal is down: tell every device "all fine", so nothing pops up mid-show
-	handle_errors 502 503 504 {
-		@android path */generate_204 */gen_204
-		respond @android 204
-		@windows path /connecttest.txt
-		respond @windows "Microsoft Connect Test" 200
-		@ncsi path /ncsi.txt
-		respond @ncsi "Microsoft NCSI" 200
-		respond "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>" 200
+	# If mcs-portal is down: tell every device "all fine", so nothing pops up mid-show.
+	# (Written to work on older Caddy too: "handle_errors 502 503 504" needs Caddy 2.8 or later.)
+	handle_errors {
+		@down expression `{err.status_code} in [502, 503, 504]`
+		handle @down {
+			@android path */generate_204 */gen_204
+			respond @android 204
+			@windows path /connecttest.txt
+			respond @windows "Microsoft Connect Test" 200
+			@ncsi path /ncsi.txt
+			respond @ncsi "Microsoft NCSI" 200
+			respond "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>" 200
+		}
 	}
 }
 
