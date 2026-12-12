@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homepage: Poster at Night set-up</title>
+<meta name="claude:search" content="Step-by-step Pi terminal commands to set up Homepage on mcs-ctrl-pi with the Poster at Night theme: local fonts and icons, compose volumes, settings, services, widgets, bookmarks, custom.css, Caddy login removal, docs site, checks">
+<style>
+:root{--bg:#0b0b0b;--fg:#f2f2f2;--mut:#a8a8a8;--line:#2b2b2b;--acc:#d4ff00;--pink:#ff2d55;--panel:#131313}
+:root[data-theme="light"]{--bg:#f7f7f2;--fg:#111;--mut:#555;--line:#ddd;--acc:#5a6d00;--panel:#fff}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f7f7f2;--fg:#111;--mut:#555;--line:#ddd;--acc:#5a6d00;--panel:#fff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{max-width:900px;margin:0 auto;padding:26px 18px 6px}
+h1{font-size:28px;margin:0 0 6px;letter-spacing:-.01em}
+header p{margin:0 0 8px;color:var(--mut);max-width:70ch}
+.scroll{position:sticky;top:0;z-index:3;background:var(--bg);display:flex;gap:6px;overflow-x:auto;white-space:nowrap;padding:10px 18px;border-bottom:1px solid var(--line);scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.scroll a{flex:none;min-width:34px;text-align:center;text-decoration:none;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-weight:600;font-variant-numeric:tabular-nums}
+.scroll a:hover{border-color:var(--acc)}
+main{max-width:900px;margin:0 auto;padding:6px 18px 80px}
+figure{margin:16px 0 8px}figure img{width:100%;border:1px solid var(--line);border-radius:8px;display:block}
+figcaption{color:var(--mut);font-size:13px;margin-top:6px}
+.step{padding-top:22px;scroll-margin-top:56px}
+.step h2{font-size:19px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+.step h2 span{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;border-radius:6px;background:var(--acc);color:#111;font-size:15px}
+.step p{margin:4px 0 8px;color:var(--mut)}
+.step p b,.step p code{color:var(--fg)}
+.after{font-size:14px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}
+.code{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#0d0d0d}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:5px 6px 5px 12px;background:#1a1a1a;color:#9a9a9a;font:12px ui-monospace,Menlo,monospace}
+.bar button{font:600 12.5px system-ui;border:0;background:var(--acc);color:#111;border-radius:5px;padding:5px 14px;cursor:pointer}
+.bar button.ok{background:#46a758;color:#fff}
+pre{margin:0;padding:12px 14px;overflow:auto;color:#e8e8e8;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;max-height:420px}
+.undo{margin-top:30px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;color:var(--mut);font-size:14px}
+.undo code{color:var(--fg)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Homepage: Poster at Night</h1>
+  <p>Run these on the Pi, in order, while it's at home and online. Each block is one paste. After step 10 the dashboard is open to anyone on the show Wi-Fi at <b>https://mcs.home.arpa</b>, with nothing left that needs the internet.</p>
+  <figure><img src="preview.png" alt="Homepage with the Poster at Night theme: MCS HALL and clock, kit status strip, live Ontime Backstage panel, Show tiles, Pi services and docs"><figcaption>This config running in a real Homepage 2.10 (Kit status shows an error here only because there's no Uptime Kuma in the test).</figcaption></figure>
+</header>
+<nav class="scroll"><a href="#s1">1</a><a href="#s2">2</a><a href="#s3">3</a><a href="#s4">4</a><a href="#s5">5</a><a href="#s6">6</a><a href="#s7">7</a><a href="#s8">8</a><a href="#s9">9</a><a href="#s10">10</a><a href="#s11">11</a></nav>
+<main>
+<section class="step" id="s1"><h2><span>1</span>Back up what&#x27;s there</h2><p>Everything below can be undone by copying these back.</p>
+<div class="code"><div class="bar"><span>Pi terminal</span><button type="button" class="cp">Copy</button></div><pre><code>cd ~/homepage
+cp -a config &quot;config.bak-$(date +%F-%H%M)&quot;
+cp compose.yaml &quot;compose.yaml.bak-$(date +%F-%H%M)&quot;</code></pre></div>
+</section>
+<section class="step" id="s2"><h2><span>2</span>Fonts and icons, saved on the Pi</h2><p>Homepage normally fetches icons from the internet, which the show network hasn't got. This saves them locally and colours them acid green.</p>
+<div class="code"><div class="bar"><span>Pi terminal</span><button type="button" class="cp">Copy</button></div><pre><code>mkdir -p ~/homepage/public/{icons,fonts,images}
+curl -fsSL -o ~/homepage/public/fonts/anton.woff2 \
+  https://cdn.jsdelivr.net/npm/@fontsource/anton/files/anton-latin-400-normal.woff2
+cd ~/homepage/public/icons
+for n in drama-masks heart-pulse timer-outline format-list-numbered account-supervisor-outline pencil-ruler gesture-tap-button door-open folder-network-outline package-variant-closed console certificate-outline book-open-page-variant-outline floor-plan file-document-outline toolbox-outline; do
+  curl -fsSLO &quot;https://cdn.jsdelivr.net/npm/@mdi/svg@7.4.47/svg/$n.svg&quot; || echo &quot;FAILED $n&quot;
+done
+sed -i &#x27;/fill=/!s/&lt;path /&lt;path fill=&quot;#d4ff00&quot; /&#x27; *.svg
+ls | wc -l          # should say 16
+cd ~/homepage</code></pre></div>
+<p class="after">Any <code>FAILED</code> line: run the loop again.</p></section>
+<section class="step" id="s3"><h2><span>3</span>Compose: mount them, and allow the direct address</h2><p>Adds three volume lines under <code>./config:/app/config</code> (only if missing) and adds <code>10.102.10.30:3000</code> to the allowed hosts, keeping any you already have.</p>
+<div class="code"><div class="bar"><span>Pi terminal</span><button type="button" class="cp">Copy</button></div><pre><code>cd ~/homepage
+python3 - compose.yaml &lt;&lt;&#x27;EOF&#x27;
+import re, sys
+p = sys.argv[1] if len(sys.argv) &gt; 1 else &quot;compose.yaml&quot;
+lines = open(p).read().split(&quot;\n&quot;)
+want = [&quot;./public/icons:/app/public/icons&quot;, &quot;./public/fonts:/app/public/fonts&quot;, &quot;./public/images:/app/public/images&quot;]
+txt = &quot;\n&quot;.join(lines)
+i = next((n for n, l in enumerate(lines) if &quot;:/app/config&quot; in l), None)
+if i is None:
+    sys.exit(&quot;No &#x27;./config:/app/config&#x27; line found: add the three volume lines by hand.&quot;)
+indent = lines[i][: len(lines[i]) - len(lines[i].lstrip())]
+add = [f&quot;{indent}- {w}&quot; for w in want if w not in txt]
+lines[i + 1:i + 1] = add
+need = [&quot;mcs.home.arpa&quot;, &quot;10.102.10.30:3000&quot;]
+done, hosts = False, &quot;&quot;
+for n, l in enumerate(lines):
+    m = re.match(r&quot;^(\s*-?\s*)([\&quot;&#x27;]?)HOMEPAGE_ALLOWED_HOSTS(\s*[:=]\s*)(.*?)\s*$&quot;, l)
+    if m:
+        q = m.group(2)
+        val = m.group(4).split(&quot;#&quot;)[0].strip().strip(&quot;\&quot;&#x27;&quot;).rstrip(q)
+        have = [h.strip() for h in val.split(&quot;,&quot;) if h.strip()]
+        hosts = &quot;,&quot;.join(have + [h for h in need if h not in have])
+        lines[n] = f&quot;{m.group(1)}HOMEPAGE_ALLOWED_HOSTS{m.group(3)}{hosts}&quot;
+        done = True
+open(p, &quot;w&quot;).write(&quot;\n&quot;.join(lines))
+print(&quot;added:&quot;, add or &quot;nothing (already there)&quot;)
+print(&quot;allowed hosts:&quot;, &quot;set to &quot; + hosts if done else &quot;NOT FOUND - add HOMEPAGE_ALLOWED_HOSTS by hand&quot;)
+EOF
+grep -n -E &#x27;public|ALLOWED&#x27; compose.yaml
+docker compose up -d
+docker compose exec homepage ls /app/public/icons | head -3</code></pre></div>
+<p class="after">The <code>grep</code> should show the three <code>./public/…</code> lines and the hosts line. If the script says NOT FOUND, add them by hand.</p></section>
+<section class="step" id="s4"><h2><span>4</span>Write settings.yaml</h2><p>Theme, colours and the order of the sections. Replaces the default file (the weather placeholders go).</p>
+<div class="code"><div class="bar"><span>Pi terminal</span><button type="button" class="cp">Copy</button></div><pre><code>cat &gt; ~/homepage/config/settings.yaml &lt;&lt;&#x27;EOF&#x27;
+title: MCS Hall
+favicon: /icons/drama-masks.svg
+theme: dark
+color: neutral
+headerStyle: clean
+statusStyle: dot
+hideVersion: true
+disableUpdateCheck: true   # no internet on the show network
+useEqualHeights: true
+layout:
+  Status:
+    header: false
+    style: row
+    columns: 1
+  Now:
+    style: row
+    columns: 1
+  Show:
+    style: row
+    columns: 3
+  Pi services:
+    style: row
+    columns: 4
+  Docs and manuals:
+    style: row
+    columns: 4
+EOF</code></pre></div>
+</section>
+<section class="step" id="s5"><h2><span>5</span>Write widgets.yaml</h2><p>The info bar: MCS HALL and the clock. The Pi's CPU/memory stats come off.</p>
+<div class="code"><div class="bar"><span>Pi terminal</span><button type="button" class="cp">Copy</button></div><pre><code>cat &gt; ~/homepage/config/widgets.yaml &lt;&lt;&#x27;EOF&#x27;
+- greeting:
+    text_size: 3xl
+    text: MCS HALL
+- datetime:
+    text_size: xl
+    locale: en-GB
+    format:
+      weekday: short
+      day: numeric
+      month: short
+      hour: 2-digit
+      minute: 2-digit
+      hourCycle: h23
+EOF</code></pre></div>
+</section>
+<section class="step" id="s6"><h2><span>6</span>Write services.yaml</h2><p>Kit status strip, the live Ontime Backstage panel, the Ontime tiles, then every Pi tool. Samba now says <code>mcscrew</code>.</p>
+<div class="code"><div class="bar"><span>Pi terminal</span><button type="button" class="cp">Copy</button></div><pre><code>cat &gt; ~/homepage/config/services.yaml &lt;&lt;&#x27;EOF&#x27;
+- Status:
+    - Kit status:
+        icon: /icons/heart-pulse.svg
+        href: https://uptime.mcs.home.arpa/status/show
+        description: Everything on the show network
+        widget:
+          type: uptimekuma
+          url: http://127.0.0.1:3001
+          slug: show
+
+- Now:
+    - Backstage:
+        icon: /icons/timer-outline.svg
+        href: https://ontime.mcs.home.arpa/backstage
+        description: Live from Ontime
+        widget:
+          type: iframe
+          name: backstage
+          src: https://ontime.mcs.home.arpa/backstage
+
+- Show:
+    - Cue sheet:
+        icon: /icons/format-list-numbered.svg
+        href: https://ontime.mcs.home.arpa/cuesheet
+        description: Every cue, live
+        siteMonitor: http://127.0.0.1:4001
+    - Backstage view:
+        icon: /icons/account-supervisor-outline.svg
+        href: https://ontime.mcs.home.arpa/backstage
+        description: Running order and timer
+        siteMonitor: http://127.0.0.1:4001
+    - Editor:
+        icon: /icons/pencil-ruler.svg
+        href: https://ontime.mcs.home.arpa/editor
+        description: Ontime PIN needed
+        siteMonitor: http://127.0.0.1:4001
+
+- Pi services:
+    - Companion:
+        icon: /icons/gesture-tap-button.svg
+        href: https://companion.mcs.home.arpa
+        description: Show control buttons (crew login)
+        siteMonitor: http://127.0.0.1:8000
+    - Stage Door:
+        icon: /icons/door-open.svg
+        href: https://stagedoor.mcs.home.arpa
+        description: Sign-in and fire register
+        siteMonitor: http://127.0.0.1:8787/health
+    - Uptime Kuma:
+        icon: /icons/heart-pulse.svg
+        href: https://uptime.mcs.home.arpa
+        description: Monitors and alerts
+        siteMonitor: http://127.0.0.1:3001
+    - Crew files:
+        icon: /icons/folder-network-outline.svg
+        href: smb://10.102.10.30/Crew
+        description: \\10.102.10.30\Crew, user mcscrew
+    - Snipe-IT:
+        icon: /icons/package-variant-closed.svg
+        href: https://snipeit.mcs.home.arpa
+        description: Kit and loans
+        siteMonitor: http://127.0.0.1:8080
+    - Cockpit:
+        icon: /icons/console.svg
+        href: https://cockpit.mcs.home.arpa
+        description: Pi admin
+        siteMonitor: http://127.0.0.1:9090
+    - Certificate:
+        icon: /icons/certificate-outline.svg
+        href: http://certs.mcs.home.arpa
+        description: Install once per device
+EOF</code></pre></div>
+</section>
+<section class="step" id="s7"><h2><span>7</span>Write bookmarks.yaml</h2><p>Docs and manuals. They open folders on <code>docs.mcs.home.arpa</code> (step 9).</p>
+<div class="code"><div class="bar"><span>Pi terminal</span><button type="button" class="cp">Copy</button></div><pre><code>cat &gt; ~/homepage/config/bookmarks.yaml &lt;&lt;&#x27;EOF&#x27;
+- Docs and manuals:
+    - Control Room Manual:
+        - icon: /icons/book-open-page-variant-outline.svg
+          href: https://docs.mcs.home.arpa/Control-Room-Manual/
+          description: How the Grey Room works
+    - Lighting plot:
+        - icon: /icons/floor-plan.svg
+          href: https://docs.mcs.home.arpa/Lighting-Plot/
+          description: Rig, patch and channels
+    - Install manuals:
+        - icon: /icons/file-document-outline.svg
+          href: https://docs.mcs.home.arpa/Install-Manuals/
+          description: Hall install and Pi guides
+    - Kit manuals:
+        - icon: /icons/toolbox-outline.svg
+          href: https://docs.mcs.home.arpa/Kit-Manuals/
+          description: Desks, lights, sound, network
+EOF</code></pre></div>
+</section>
+<section class="step" id="s8"><h2><span>8</span>Write custom.css</h2><p>Poster at Night.</p>
+<div class="code"><div class="bar"><span>Pi terminal</span><button type="button" class="cp">Copy</button></div><pre><code>cat &gt; ~/homepage/config/custom.css &lt;&lt;&#x27;EOF&#x27;
+/* MCS Hall: Poster at Night */
+@font-face { font-family: &quot;Anton&quot;; font-weight: 400; font-display: swap; src: url(&quot;/fonts/anton.woff2&quot;) format(&quot;woff2&quot;); }
+
+html, body {
+  background: #0a0a0a !important;
+  background-image: radial-gradient(rgb(212 255 0 / .10) 1px, transparent 1.5px) !important; background-size: 9px 9px !important;
+}
+#__next { background: transparent !important; }
+
+/* One slow, faint beam */
+body::after {
+  content: &quot;&quot;; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: conic-gradient(from 195deg at 25% -15%, transparent 0 9deg, rgb(212 255 0 / .10) 11deg 15deg, transparent 17deg);
+  animation: mcs-sweep 11s ease-in-out infinite alternate;
+}
+@keyframes mcs-sweep { 0% { transform: skewX(-12deg); } 100% { transform: skewX(16deg); } }
+
+/* Headings */
+.service-group-name, .bookmark-group-name {
+  font-family: &quot;Anton&quot;, sans-serif; text-transform: uppercase; font-size: 4.5rem; line-height: .9;
+  color: #d4ff00; text-shadow: 5px 5px 0 #ff2d55; letter-spacing: -.01em; margin-top: 1rem;
+}
+@media (max-width: 640px) { .service-group-name, .bookmark-group-name { font-size: 3rem; } }
+
+/* Cards and bookmarks */
+.service-card, .bookmark &gt; a {
+  background: #111 !important; color: #f5f5f5; border: 4px solid #d4ff00; border-radius: 0;
+  box-shadow: 8px 8px 0 #d4ff00; transition: transform .12s, box-shadow .12s;
+}
+.service-card:hover, .bookmark &gt; a:hover { transform: translate(-3px,-3px) rotate(-.6deg); box-shadow: 12px 12px 0 #ff2d55; }
+.service-name, .bookmark-name {
+  font-family: &quot;Anton&quot;, sans-serif; text-transform: uppercase; font-size: 1.4rem; font-weight: 400; letter-spacing: .02em; color: #f5f5f5;
+}
+.service-description, .bookmark-description { font-family: system-ui, sans-serif; text-transform: none; letter-spacing: 0; color: #bdbdbd; font-size: .8rem; font-weight: 600; }
+.bookmark-name { font-size: 1.1rem; }
+.bookmark-icon { background: transparent !important; }
+
+/* Info bar */
+.information-widget-greeting { font-family: &quot;Anton&quot;, sans-serif; color: #d4ff00; text-shadow: 3px 3px 0 #ff2d55; }
+.information-widget-datetime { color: #d4ff00; font-weight: 700; }
+
+/* Kit status numbers */
+.service-block { background: #0a0a0a !important; border: 2px solid #333; border-radius: 0; }
+.service-block-value { color: #d4ff00; font-family: &quot;Anton&quot;, sans-serif; font-size: 1.4rem; }
+.service-block-label { color: #bdbdbd; }
+
+/* Live Ontime panel: taller */
+iframe[src*=&quot;/backstage&quot;] { height: 480px !important; background: #000; }
+@media (max-width: 640px) { iframe[src*=&quot;/backstage&quot;] { height: 380px !important; } }
+EOF</code></pre></div>
+</section>
+<section class="step" id="s9"><h2><span>9</span>Docs folders on the Crew share</h2><p>Drop PDFs into these from any laptop (\\10.102.10.30\Crew\Docs). The bookmarks open them in the browser, no login.</p>
+<div class="code"><div class="bar"><span>Pi terminal</span><button type="button" class="cp">Copy</button></div><pre><code>mkdir -p /srv/samba/crew/Docs/{Control-Room-Manual,Lighting-Plot,Install-Manuals,Kit-Manuals}
+ls /srv/samba/crew/Docs</code></pre></div>
+</section>
+<section class="step" id="s10"><h2><span>10</span>Caddy: take the login off Homepage, add the docs site</h2><p>Removes the <code>import login</code> line from the <code>mcs.home.arpa</code> block only (Companion keeps its login) and adds a <code>docs.mcs.home.arpa</code> block. A backup is made first.</p>
+<div class="code"><div class="bar"><span>Pi terminal</span><button type="button" class="cp">Copy</button></div><pre><code>sudo cp /etc/caddy/Caddyfile &quot;/etc/caddy/Caddyfile.bak-$(date +%F-%H%M)&quot;
+sudo python3 - /etc/caddy/Caddyfile &lt;&lt;&#x27;EOF&#x27;
+import re, sys
+p = sys.argv[1] if len(sys.argv) &gt; 1 else &quot;/etc/caddy/Caddyfile&quot;
+s = open(p).read()
+m = re.search(r&quot;(?ms)^mcs\.home\.arpa\s*\{\n(.*?)^\}&quot;, s)
+if not m:
+    sys.exit(&quot;No &#x27;mcs.home.arpa {&#x27; block found: remove &#x27;import login&#x27; from the Homepage block by hand.&quot;)
+block = m.group(0)
+new = re.sub(r&quot;(?m)^[ \t]*import login[ \t]*\n&quot;, &quot;&quot;, block)
+print(&quot;login removed from mcs.home.arpa&quot; if new != block else &quot;mcs.home.arpa had no &#x27;import login&#x27; (nothing to do)&quot;)
+s = s.replace(block, new.replace(&quot;# Dashboard (crew login)&quot;, &quot;# Dashboard (open to everyone on the show network)&quot;))
+s = s.replace(&quot;# Dashboard (crew login)&quot;, &quot;# Dashboard (open to everyone on the show network)&quot;)
+if &quot;docs.mcs.home.arpa&quot; not in s:
+    s = s.rstrip(&quot;\n&quot;) + &quot;&quot;&quot;
+
+# Docs and manuals: read-only web view of the Crew share&#x27;s Docs folder
+docs.mcs.home.arpa {
+	tls internal
+	root * /srv/samba/crew/Docs
+	file_server browse
+}
+&quot;&quot;&quot;
+    print(&quot;docs.mcs.home.arpa block added&quot;)
+open(p, &quot;w&quot;).write(s)
+EOF
+grep -n -A4 &#x27;^mcs.home.arpa&#x27; /etc/caddy/Caddyfile
+sudo caddy validate --config /etc/caddy/Caddyfile &amp;&amp; sudo systemctl reload caddy</code></pre></div>
+<p class="after">By hand instead: <code>sudo nano /etc/caddy/Caddyfile</code>, find <code>mcs.home.arpa {</code>, delete the line <code>import login</code> inside it. The <code>grep</code> should show that block with no <code>import login</code>.</p></section>
+<section class="step" id="s11"><h2><span>11</span>Check it</h2><p>Every line should end in 200 (the Kuma line prints JSON instead).</p>
+<div class="code"><div class="bar"><span>Pi terminal</span><button type="button" class="cp">Copy</button></div><pre><code>cd ~/homepage
+curl -s  -o /dev/null -w &#x27;homepage direct   %{http_code}\n&#x27; -H &#x27;Host: mcs.home.arpa&#x27; http://127.0.0.1:3000/
+curl -sk -o /dev/null -w &#x27;via Caddy, no login %{http_code}\n&#x27; https://mcs.home.arpa/
+for f in icons/door-open.svg fonts/anton.woff2 api/config/custom.css; do
+  curl -sk -o /dev/null -w &quot;$f %{http_code}\n&quot; &quot;https://mcs.home.arpa/$f&quot;
+done
+curl -sk -o /dev/null -w &#x27;docs site %{http_code}\n&#x27; https://docs.mcs.home.arpa/
+curl -s http://127.0.0.1:3001/api/status-page/heartbeat/show | head -c 80; echo
+docker compose logs --since 10m homepage | grep -i -E &#x27;error|warn&#x27; || echo &#x27;homepage: no errors&#x27;</code></pre></div>
+<p class="after">Then open <b>https://mcs.home.arpa</b> and press Ctrl+Shift+R (Cmd+Shift+R on a Mac). <br><b>Kit status</b> shows numbers once Uptime Kuma has the status page with slug <code>show</code> (guide 7.3); until then it shows a red API error. <br><b>401</b> on the Caddy line = the login is still there (step 10). <b>Host validation failed</b> = step 3's hosts line. Icons <b>404</b> = step 3's volumes.</p></section>
+<div class="undo"><b>To undo:</b> <code>cd ~/homepage && rm -r config && cp -a config.bak-&lt;date&gt; config && cp compose.yaml.bak-&lt;date&gt; compose.yaml && docker compose up -d</code>, and <code>sudo cp /etc/caddy/Caddyfile.bak-&lt;date&gt; /etc/caddy/Caddyfile && sudo systemctl reload caddy</code>.</div>
+</main>
+<script>
+document.querySelectorAll(".cp").forEach(function(b){b.addEventListener("click",function(){
+  var t=b.closest(".code").querySelector("code").textContent;
+  function ok(){b.textContent="Copied";b.classList.add("ok");setTimeout(function(){b.textContent="Copy";b.classList.remove("ok")},1400)}
+  function fb(){var a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();try{document.execCommand("copy");ok()}catch(e){}document.body.removeChild(a)}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,fb);else fb();
+})});
+</script>
+</body>
+</html>
