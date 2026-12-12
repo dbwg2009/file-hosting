@@ -1,0 +1,71 @@
+- Status:
+    - Kit status:
+        icon: /icons/heart-pulse.svg
+        href: https://uptime.mcs.home.arpa/status/show
+        description: Everything on the show network
+        widget:
+          type: uptimekuma
+          url: http://127.0.0.1:3001
+          slug: show
+
+- Now:
+    - Backstage:
+        icon: /icons/timer-outline.svg
+        href: https://ontime.mcs.home.arpa/backstage
+        description: Live from Ontime
+        widget:
+          type: iframe
+          name: backstage
+          src: https://ontime.mcs.home.arpa/backstage
+
+- Show:
+    - Cue sheet:
+        icon: /icons/format-list-numbered.svg
+        href: https://ontime.mcs.home.arpa/cuesheet
+        description: Every cue, live
+        siteMonitor: http://127.0.0.1:4001
+    - Backstage view:
+        icon: /icons/account-supervisor-outline.svg
+        href: https://ontime.mcs.home.arpa/backstage
+        description: Running order and timer
+        siteMonitor: http://127.0.0.1:4001
+    - Editor:
+        icon: /icons/pencil-ruler.svg
+        href: https://ontime.mcs.home.arpa/editor
+        description: Ontime PIN needed
+        siteMonitor: http://127.0.0.1:4001
+
+- Pi services:
+    - Companion:
+        icon: /icons/gesture-tap-button.svg
+        href: https://companion.mcs.home.arpa
+        description: Show control buttons (crew login)
+        siteMonitor: http://127.0.0.1:8000
+    - Stage Door:
+        icon: /icons/door-open.svg
+        href: https://stagedoor.mcs.home.arpa
+        description: Sign-in and fire register
+        siteMonitor: http://127.0.0.1:8787/health
+    - Uptime Kuma:
+        icon: /icons/heart-pulse.svg
+        href: https://uptime.mcs.home.arpa
+        description: Monitors and alerts
+        siteMonitor: http://127.0.0.1:3001
+    - Crew files:
+        icon: /icons/folder-network-outline.svg
+        href: smb://10.102.10.30/Crew
+        description: \\10.102.10.30\Crew, user mcscrew
+    - Snipe-IT:
+        icon: /icons/package-variant-closed.svg
+        href: https://snipeit.mcs.home.arpa
+        description: Kit and loans
+        siteMonitor: http://127.0.0.1:8080
+    - Cockpit:
+        icon: /icons/console.svg
+        href: https://cockpit.mcs.home.arpa
+        description: Pi admin
+        siteMonitor: http://127.0.0.1:9090
+    - Certificate:
+        icon: /icons/certificate-outline.svg
+        href: http://certs.mcs.home.arpa
+        description: Install once per device

@@ -1,0 +1,26 @@
+title: MCS Hall
+favicon: /icons/drama-masks.svg
+theme: dark
+color: neutral
+headerStyle: clean
+statusStyle: dot
+hideVersion: true
+disableUpdateCheck: true   # no internet on the show network
+useEqualHeights: true
+layout:
+  Status:
+    header: false
+    style: row
+    columns: 1
+  Now:
+    style: row
+    columns: 1
+  Show:
+    style: row
+    columns: 3
+  Pi services:
+    style: row
+    columns: 4
+  Docs and manuals:
+    style: row
+    columns: 4

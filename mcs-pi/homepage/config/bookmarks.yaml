@@ -1,0 +1,17 @@
+- Docs and manuals:
+    - Control Room Manual:
+        - icon: /icons/book-open-page-variant-outline.svg
+          href: https://docs.mcs.home.arpa/Control-Room-Manual/
+          description: How the Grey Room works
+    - Lighting plot:
+        - icon: /icons/floor-plan.svg
+          href: https://docs.mcs.home.arpa/Lighting-Plot/
+          description: Rig, patch and channels
+    - Install manuals:
+        - icon: /icons/file-document-outline.svg
+          href: https://docs.mcs.home.arpa/Install-Manuals/
+          description: Hall install and Pi guides
+    - Kit manuals:
+        - icon: /icons/toolbox-outline.svg
+          href: https://docs.mcs.home.arpa/Kit-Manuals/
+          description: Desks, lights, sound, network
