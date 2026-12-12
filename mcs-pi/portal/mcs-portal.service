@@ -1,0 +1,22 @@
+[Unit]
+Description=MCS show network landing page and sign-in pop-up
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/mcs-portal/mcs-portal.py
+# Wi-Fi pool from dnsmasq: only these devices get the pop-up. Fixed kit outside it never does.
+Environment=PORTAL_POOL=10.102.200.50-10.102.200.250
+Environment=PORTAL_HOST=info.mcs.home.arpa
+Environment=PORTAL_ONTIME=http://127.0.0.1:4001
+DynamicUser=yes
+StateDirectory=mcs-portal
+Environment=PORTAL_STATE=/var/lib/mcs-portal/accepted.json
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

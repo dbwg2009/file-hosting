@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>MCS Hall · Show network</title>
+<style>
+/* Change these to restyle the page */
+:root{
+  --bg:#141518; --panel:#1d1f23; --panel2:#25282d; --line:#33363c;
+  --fg:#eceef1; --mut:#a3a8b1; --acc:#e8e3d8; --live:#e5484d; --ok:#46a758; --warn:#f0a020;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+a{color:inherit}
+.wrap{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;align-items:center;gap:14px;padding:6px 0 18px;border-bottom:1px solid var(--line);margin-bottom:18px}
+header img{height:44px;width:auto;display:block}
+.brand b{display:block;font-size:20px;letter-spacing:-.01em}
+.brand span{color:var(--mut);font-size:14px}
+h2{font-size:13px;font-weight:600;color:var(--mut);margin:26px 0 10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+
+/* Continue banner (only for devices that haven't tapped it yet) */
+.join{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+.join p{margin:0 0 12px;color:var(--mut)}
+.join strong{color:var(--fg)}
+button.go{appearance:none;border:0;border-radius:10px;background:var(--acc);color:#111;font-family:inherit;font-size:17px;font-weight:600;line-height:1;
+  padding:14px 20px;width:100%;cursor:pointer}
+.done{color:var(--ok);font-weight:600}
+
+/* Live show */
+.show-title{font-size:24px;font-weight:700;margin:0 0 2px;letter-spacing:-.01em}
+.show-info{color:var(--mut);font-size:14px;white-space:pre-line;margin:0}
+.live{margin-top:14px;display:grid;gap:10px}
+.row{display:flex;gap:12px;align-items:baseline}
+.row .k{width:48px;flex:none;color:var(--mut);font-size:13px}
+.row .cue{color:var(--mut);font-variant-numeric:tabular-nums;margin-right:6px}
+.row .t{font-weight:600}
+.row .s{display:block;color:var(--mut);font-size:13px}
+.clock{font-variant-numeric:tabular-nums;font-weight:700}
+.state{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--mut)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.state.on .dot{background:var(--live)}
+.state.on{color:var(--fg)}
+.interval{text-align:center;padding:18px 10px;border-radius:12px;background:var(--panel2);margin-top:14px}
+.interval .big{font-size:56px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.interval .lbl{color:var(--mut)}
+.interval.low .big{color:var(--warn)}
+.off{color:var(--mut);margin:10px 0 0}
+
+/* Links */
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.grid a{display:block;text-decoration:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.grid a b{display:block;font-weight:600}
+.grid a span{display:block;color:var(--mut);font-size:13px}
+.grid a:active{background:var(--panel2)}
+.grid a.lock b::after{content:" \1F512";font-size:12px}
+.note{color:var(--mut);font-size:13px;margin:10px 2px 0}
+
+/* Running order */
+details{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+summary{cursor:pointer;padding:14px 16px;font-weight:600;list-style:none;display:flex;justify-content:space-between}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"Show";color:var(--mut);font-weight:400}
+details[open] summary::after{content:"Hide"}
+.order{padding:0 16px 12px}
+.grp{margin:10px 0 4px;font-size:13px;color:var(--mut);display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:4px}
+.it{display:flex;gap:10px;padding:5px 0;font-size:15px}
+.it .tm{width:44px;flex:none;color:var(--mut);font-variant-numeric:tabular-nums}
+.it .c{width:34px;flex:none;color:var(--mut);font-variant-numeric:tabular-nums}
+.it.now{color:var(--acc);font-weight:700}
+.it.now .tm,.it.now .c{color:var(--acc)}
+
+/* Help */
+.help details{margin-bottom:10px}
+.help .body{padding:0 16px 14px;color:var(--mut);font-size:15px}
+.help .body b{color:var(--fg)}
+.help ol{padding-left:20px;margin:6px 0}
+.help li{margin:4px 0}
+.help summary::after{content:"+"}
+.help details[open] summary::after{content:"\2212"}
+code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:14px}
+footer{margin-top:30px;color:var(--mut);font-size:12px;text-align:center}
+.hide{display:none!important}
+@media (max-width:360px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="/logo.png" alt="" onerror="this.remove()">
+    <div class="brand"><b>MCS Hall</b><span>The Grey Room · show network</span></div>
+  </header>
+
+  <div class="join hide" id="join">
+    <p><strong>You're on the show network.</strong> There's no internet here: it's for the show kit
+      and the pages below. Tap Continue so this page stops popping up.</p>
+    <button class="go" id="go" type="button">Continue</button>
+  </div>
+  <div class="join hide" id="joined">
+    <p class="done" style="margin:0">You're connected. If you see a Done button at the top, tap it.</p>
+  </div>
+
+  <div class="card" id="show">
+    <p class="show-title" id="title">Show info</p>
+    <p class="show-info" id="info"></p>
+    <div id="liveBox">
+      <div class="interval hide" id="interval"><div class="lbl">Interval: back in</div><div class="big" id="intT">--:--</div></div>
+      <div class="live" id="live">
+        <span class="state" id="state"><span class="dot"></span><span id="stateT">Waiting for the show</span></span>
+        <div class="row hide" id="rowNow"><span class="k">Now</span><span><span class="cue" id="nowC"></span><span class="t" id="nowT"></span><span class="s" id="nowS"></span></span></div>
+        <div class="row hide" id="rowLeft"><span class="k">Left</span><span class="clock" id="left">--:--</span></div>
+        <div class="row hide" id="rowNext"><span class="k">Next</span><span><span class="cue" id="nextC"></span><span class="t" id="nextT"></span></span></div>
+      </div>
+    </div>
+    <p class="off hide" id="off">Show info isn't available right now.</p>
+  </div>
+
+  <div style="height:16px"></div>
+  <details id="orderBox"><summary id="orderSum">Running order</summary><div class="order" id="order"></div></details>
+
+  <h2>Show kit and tools</h2>
+  <div class="grid">
+    <a href="http://10.102.10.30:4001/timer"><b>Show timer</b><span>Ontime, full screen</span></a>
+    <a href="http://10.102.10.30:4001/backstage"><b>Backstage view</b><span>Running order and timer</span></a>
+    <a class="lock" href="https://stagedoor.mcs.home.arpa"><b>Stage Door</b><span>Sign-in and fire register</span></a>
+    <a class="lock" href="https://mcs.home.arpa"><b>Dashboard</b><span>Everything on the Pi</span></a>
+    <a class="lock" href="https://companion.mcs.home.arpa"><b>Companion</b><span>Show control buttons</span></a>
+    <a class="lock" href="https://uptime.mcs.home.arpa/status/show"><b>Kit status</b><span>Is everything up?</span></a>
+    <a href="http://certs.mcs.home.arpa"><b>Certificate</b><span>Install once per device</span></a>
+    <a href="#help"><b>Help</b><span>Using the network</span></a>
+  </div>
+  <p class="note">Links with a padlock need the certificate installed first (see Help). The dashboard,
+    Companion and the shared files ask for the crew login.</p>
+
+  <h2 id="help">Help</h2>
+  <div class="help">
+    <details><summary>How this network works</summary><div class="body">
+      <p><b>MCSHall-Show</b> is the hall's own network for the lighting, sound and show-control kit.
+        It has <b>no internet</b>, on purpose. Anything you type into the address bar comes back to this page.</p>
+      <p>Your phone may say <i>"No internet connection"</i> or switch back to mobile data. That's fine: come back
+        to this page with <code>info.mcs.home.arpa</code> or any web address starting <code>http://</code>.</p>
+      <p>Web addresses starting <code>https://</code> show a security warning here until the certificate is
+        installed. That's expected.</p>
+    </div></details>
+
+    <details><summary>Install the certificate: iPhone and iPad</summary><div class="body"><ol>
+      <li>Open <a href="http://certs.mcs.home.arpa">certs.mcs.home.arpa</a> <b>in Safari</b> (not this pop-up) and tap <code>root.crt</code>. Tap Allow.</li>
+      <li>Settings → <b>Profile Downloaded</b> → Install. Enter your passcode.</li>
+      <li>Settings → General → About → <b>Certificate Trust Settings</b> → turn it on.</li>
+    </ol></div></details>
+
+    <details><summary>Install the certificate: Android</summary><div class="body"><ol>
+      <li>Open <a href="http://certs.mcs.home.arpa">certs.mcs.home.arpa</a> in Chrome and download <code>root.crt</code>.</li>
+      <li>Settings → Security (or Security and privacy) → More security settings → Encryption and credentials → <b>Install a certificate</b> → <b>CA certificate</b> → Install anyway → pick <code>root.crt</code>.</li>
+      <li>The menu names differ a little between phone makers: search Settings for "certificate".</li>
+    </ol></div></details>
+
+    <details><summary>Install the certificate: Windows</summary><div class="body"><ol>
+      <li>Download <code>root.crt</code> from <a href="http://certs.mcs.home.arpa">certs.mcs.home.arpa</a> and double-click it.</li>
+      <li>Install Certificate → <b>Local Machine</b> → Place all certificates in → <b>Trusted Root Certification Authorities</b> → Finish.</li>
+      <li>Restart the browser.</li>
+    </ol></div></details>
+
+    <details><summary>Install the certificate: Mac</summary><div class="body"><ol>
+      <li>Download <code>root.crt</code> from <a href="http://certs.mcs.home.arpa">certs.mcs.home.arpa</a> and double-click it. It opens Keychain Access.</li>
+      <li>Add it to the <b>System</b> keychain, then double-click the new certificate → Trust → <b>Always Trust</b>.</li>
+      <li>School-managed Macs may need IT to do this.</li>
+    </ol></div></details>
+
+    <details><summary>Something not working?</summary><div class="body">
+      <p>Ask the stage manager or the tech crew in the Grey Room. Useful to tell them: your device, what you tapped, and what it said.</p>
+    </div></details>
+  </div>
+
+  <footer>MCS Hall show network · this page is served by the control Pi</footer>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  function show(el,on){el.classList.toggle("hide",!on)}
+  function hhmm(ms){if(ms==null)return"";ms=((ms%86400000)+86400000)%86400000;var m=Math.floor(ms/60000);return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")}
+  function mmss(ms){if(ms==null)return"--:--";var neg=ms<0;ms=Math.abs(ms);var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60);s=s%60;
+    return(neg?"-":"")+(h?h+":"+String(m).padStart(2,"0"):m)+":"+String(s).padStart(2,"0")}
+
+  /* Continue */
+  fetch("/api/me",{cache:"no-store"}).then(function(r){return r.json()}).then(function(me){show($("join"),!me.signedIn)}).catch(function(){});
+  $("go").addEventListener("click",function(){
+    $("go").disabled=true;
+    fetch("/api/continue",{method:"POST"}).then(function(){
+      show($("join"),false);show($("joined"),true);
+      // Load the page again: the pop-up checks the connection after each page, and that's when it offers Done
+      setTimeout(function(){location.replace("/?ok="+Date.now())},600);
+    }).catch(function(){$("go").disabled=false});
+  });
+  if(/[?&]ok=/.test(location.search))show($("joined"),true);
+
+  /* Live show info from Ontime */
+  var last=null,got=0,orderSig="";
+  function render(){
+    if(!last)return;
+    var d=last,el=Date.now()-got;
+    var playing=d.playback==="play"||d.playback==="roll";
+    var rem=d.remaining==null?null:d.remaining-(playing?el:0);
+    var inter=d.interval==null?null:d.interval-(playing?el:0);
+    show($("interval"),inter!=null);
+    if(inter!=null){$("intT").textContent=mmss(Math.max(inter,0));$("interval").classList.toggle("low",inter<120000)}
+    $("left").textContent=mmss(rem);
+  }
+  function apply(d){
+    last=d;got=Date.now();
+    show($("off"),!d.ok);show($("liveBox"),!!d.ok);
+    if(!d.ok)return;
+    $("title").textContent=d.title||"Show info";
+    $("info").textContent=d.info||"";
+    var playing=d.playback==="play"||d.playback==="roll";
+    var st=$("state");st.classList.toggle("on",playing);
+    $("stateT").textContent=playing?(d.group?d.group+": running":"Running"):d.playback==="pause"?"Paused":d.now?"Stopped":"Waiting for the show";
+    show($("rowNow"),!!d.now);show($("rowLeft"),!!d.now&&d.remaining!=null&&d.interval==null);show($("rowNext"),!!d.next);
+    if(d.now){$("nowC").textContent=d.now.cue||"";$("nowT").textContent=d.now.title;$("nowS").textContent=d.now.scene||""}
+    if(d.next){$("nextC").textContent=d.next.cue||"";$("nextT").textContent=d.next.title}
+    var sig=JSON.stringify(d.order)+"|"+d.nowId;
+    if(sig!==orderSig){orderSig=sig;drawOrder(d)}
+    render();
+  }
+  function drawOrder(d){
+    var o=$("order");o.textContent="";
+    var n=0;
+    (d.order||[]).forEach(function(g){
+      if(g.title){var h=document.createElement("div");h.className="grp";
+        var a=document.createElement("span");a.textContent=g.title;var b=document.createElement("span");b.textContent=hhmm(g.start)+(g.end!=null?"–"+hhmm(g.end):"");
+        h.appendChild(a);h.appendChild(b);o.appendChild(h)}
+      g.items.forEach(function(it){n++;
+        var r=document.createElement("div");r.className="it";
+        if(d.now&&it.cue===d.now.cue&&it.title===d.now.title)r.classList.add("now");
+        [["tm",hhmm(it.start)],["c",it.cue||""],["",it.title]].forEach(function(x){var s=document.createElement("span");if(x[0])s.className=x[0];s.textContent=x[1];r.appendChild(s)});
+        o.appendChild(r);
+      });
+    });
+    $("orderSum").firstChild.textContent=n?"Running order ("+n+")":"Running order";
+    show($("orderBox"),n>0);
+  }
+  function poll(){
+    fetch("/api/show",{cache:"no-store"}).then(function(r){return r.json()}).then(apply)
+      .catch(function(){apply({ok:false})}).then(function(){setTimeout(poll,document.hidden?10000:2000)});
+  }
+  poll();setInterval(render,250);
+})();
+</script>
+</body>
+</html>

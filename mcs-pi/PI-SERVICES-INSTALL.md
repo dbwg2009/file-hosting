@@ -1,10 +1,11 @@
-# mcs-ctrl-pi: adding Ontime, Uptime Kuma and a Samba share
+# mcs-ctrl-pi: adding Ontime, Uptime Kuma, a Samba share and a landing page
 
 Step-by-step, in "show day first" order. It follows on from
 `PI-SETUP.md` (Caddy, dnsmasq, Docker, Homepage …) and the mcs-backup `INSTALL.md`
 (restic backups).
 
 Written 10 Dec 2026 against: Ontime v4.16 and Uptime Kuma 2.5 (both have arm64 images).
+Section 12 (landing page and sign-in pop-up) added 12 Dec 2026.
 
 **Sized for this Pi: 4 GB of RAM, booting from the NVMe SSD.** The Omada controller and
 Paperless-ngx were left out on purpose (together they'd need about 2 GB). See
@@ -27,6 +28,7 @@ choose it, type it in where shown, and put it in the sealed envelope.
 9. [Port map (updated)](#9-port-map-updated)
 10. [Updating with no internet](#10-updating-with-no-internet)
 11. [Troubleshooting](#11-troubleshooting)
+12. [Landing page and sign-in pop-up](#12-landing-page-and-sign-in-pop-up)
 
 [Not on the Pi: Omada and Paperless](#not-on-the-pi-omada-and-paperless)
 
@@ -55,7 +57,7 @@ Ontime `http://10.102.10.30:4001`. Only the `*.mcs.home.arpa` names ask for the 
 
 ## 0. Before you start
 
-Do sections 0–4 **at home** (192.168.1.111) where the Pi has internet: every image is pulled
+Do sections 0–4 (and 12.1) **at home** (192.168.1.111) where the Pi has internet: every image is pulled
 once, after which nothing needs the internet.
 
 ### 0.1 Memory, and a 2 GB swap file on the SSD
@@ -594,6 +596,8 @@ closing `)`:
   /etc/docker/daemon.json
   /etc/rpi/swap.conf.d                         # swap file setting (0.1)
   /etc/sysctl.d/90-mcs-swap.conf
+  /opt/mcs-portal                              # landing page and logo (12)
+  /etc/systemd/system/mcs-portal.service
 ```
 
 ```bash
@@ -659,6 +663,10 @@ Add to `~/homepage/config/services.yaml` (keep the existing groups; this adds to
     - Certificates:
         href: http://certs.mcs.home.arpa
         description: Install root.crt on new devices
+    - Landing page:
+        href: http://info.mcs.home.arpa
+        description: What phones see when they join (12)
+        siteMonitor: http://127.0.0.1:8099/api/me
 ```
 
 Homepage reloads `services.yaml` by itself.
@@ -702,6 +710,7 @@ online, that's your check.
 | DNS (dnsmasq) | DNS | hostname `snipeit.mcs.home.arpa`, resolver `127.0.0.1`, port 53, record A |
 | Time (chrony) | NTP | `127.0.0.1` port 123 |
 | Samba | TCP Port | `127.0.0.1` port 445 |
+| Landing page (mcs-portal) | HTTP(s) | `http://127.0.0.1:8099/api/me` |
 | Nomad backup share | TCP Port | `10.102.100.101` port 445 |
 
 (For Stage Door, set the keyword to whatever `curl -s http://127.0.0.1:8787/health` returns.)
@@ -724,6 +733,13 @@ is how you find out. Kuma 2.5 can't send alerts anywhere offline without another
 
 ```caddy
 # MCS control Pi. Every HTTPS site uses Caddy's own CA (tls internal).
+
+# Global options: must come first. mcs-portal says which names may get an on-demand certificate.
+{
+	on_demand_tls {
+		ask http://127.0.0.1:8099/ask
+	}
+}
 
 # Crew login for sites with no login of their own. Use with: import login
 (login) {
@@ -784,6 +800,34 @@ http://certs.mcs.home.arpa {
 	root * /var/lib/caddy/.local/share/caddy/pki/authorities/local
 	file_server browse
 }
+
+# Landing page (plain HTTP so it works before the certificate is installed)
+http://info.mcs.home.arpa {
+	reverse_proxy 127.0.0.1:8099
+}
+
+# Every other plain-HTTP name: the phones' "is there internet?" checks, and anything typed in
+http:// {
+	reverse_proxy 127.0.0.1:8099
+	# If mcs-portal is down: tell every device "all fine", so nothing pops up mid-show
+	handle_errors 502 503 504 {
+		@android path */generate_204 */gen_204
+		respond @android 204
+		@windows path /connecttest.txt
+		respond @windows "Microsoft Connect Test" 200
+		@ncsi path /ncsi.txt
+		respond @ncsi "Microsoft NCSI" 200
+		respond "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>" 200
+	}
+}
+
+# Every other HTTPS name: certificate made on demand, then off to the landing page
+https:// {
+	tls internal {
+		on_demand
+	}
+	redir http://info.mcs.home.arpa/ 302
+}
 ```
 
 ---
@@ -797,7 +841,7 @@ Replaces the table in PI-SETUP.md section 1. **New** rows are marked.
 | 22 | SSH | all | – |
 | 53 | dnsmasq (DNS) | all | – |
 | 67/udp | dnsmasq (DHCP, show network only) | eth0 | – |
-| 80 / 443 | Caddy | all | every name below |
+| 80 / 443 | Caddy | all | every name below, plus every other name on the show network (12) |
 | 123/udp | chrony (NTP) | all | – |
 | **445** | **Samba** | all | `\\10.102.10.30\Crew` |
 | 3000 | Homepage | all (host network) | https://mcs.home.arpa |
@@ -806,10 +850,13 @@ Replaces the table in PI-SETUP.md section 1. **New** rows are marked.
 | 8000 | Companion | all | https://companion.mcs.home.arpa |
 | 8080 | Snipe-IT | 127.0.0.1 | https://snipeit.mcs.home.arpa |
 | 8787 | Stage Door | 127.0.0.1 | https://stagedoor.mcs.home.arpa |
+| **8099** | **mcs-portal (landing page)** | 127.0.0.1 | http://info.mcs.home.arpa |
 | **8888/udp** | **Ontime OSC in** | all | – |
 | 9090 | Cockpit | all | https://cockpit.mcs.home.arpa |
 
 Still free and easy to remember for later: 3002–3999, 5000–7999, 8100–8700.
+
+On the show network, also make sure nothing else listens on port 80 or 443: Caddy needs both for the landing page.
 
 ---
 
@@ -859,6 +906,188 @@ port, then the name).
 | Samba "access denied" | No Samba password for that user | `sudo smbpasswd -a mcscrew`; `sudo smbstatus` |
 | Mac can't see `Crew` | Old SMB1 browsing | Connect by address (`smb://10.102.10.30/Crew`), not the Network sidebar |
 | `mcs-backup` warns about the extras | One copy failed | `sudo /usr/local/sbin/mcs-backup-extras` shows which |
+| No pop-up on a new phone | dnsmasq lines in 12.3 still commented out, or the phone already tapped Continue | `dig +short captive.apple.com @10.102.10.30` must give the Pi; check `accepted.json` (12.5) |
+| Pop-up appears on a QLab Mac or iPad mid-show | That device has an address inside the Wi-Fi pool | Give it a reservation outside .50–.250, or tap Continue once on it |
+| Landing page shows "Show info isn't available" | Ontime stopped, or no project loaded | `docker ps`; load the show in Ontime |
+| Pi can't reach the internet at home | The 12.3 lines are active at home | Comment them out again and restart dnsmasq |
+
+## 12. Landing page and sign-in pop-up
+
+A page at **http://info.mcs.home.arpa** for anyone who joins **MCSHall-Show**. It has:
+
+- live show info from Ontime: the show name, what's on now, time left, what's next, a big
+  interval countdown, and the running order
+- links to the Pi's tools
+- help on installing the certificate and on how the network works
+
+When a phone, tablet or laptop **joins the Wi-Fi for the first time**, it shows this page as a
+sign-in pop-up. Tapping **Continue** makes the pop-up close (iPhone: tap **Done**), and it doesn't
+come back on that device. Any web address typed in on the show network also lands on this page,
+except the `*.mcs.home.arpa` names, which keep going to their own services.
+
+**How it works.** When a device joins Wi-Fi, it fetches a known test address to check for
+internet: Apple uses `captive.apple.com`, Android `connectivitycheck.gstatic.com/generate_204`,
+Windows `www.msftconnecttest.com`. On the show network, dnsmasq answers *every* name outside
+`mcs.home.arpa` with the Pi's address, so those checks reach the Pi. A small service,
+`mcs-portal`, decides what to answer:
+
+- **A device in the Wi-Fi pool (10.102.200.50–.250) that hasn't tapped Continue** is sent to the
+  page. The device sees a sign-in page, so it shows the pop-up.
+- **After Continue**, that device's MAC address is remembered. Its checks get the exact answer
+  each system expects, so the pop-up closes and doesn't come back.
+- **Fixed kit is never asked.** That's every address outside the pool: the QLab Macs, the
+  reserved tablets (.11–.49), the Nomad and the installer laptop. It always gets the "all fine"
+  answer, so nothing pops up mid-show.
+
+It's one Python file with no extra packages. It runs as a locked-down systemd service on
+127.0.0.1:8099 behind Caddy. It's not a container, so it adds almost nothing to the RAM figures
+in 0.1.
+
+**What to expect:**
+
+- **Phones stop using mobile data.** After Continue, a phone believes MCSHall-Show has internet,
+  so while it's connected it sends everything over the Wi-Fi and doesn't use mobile data. Turn
+  off Wi-Fi to get the internet back.
+- **`https://` addresses show a warning.** `http://` addresses go cleanly to the page. Typed
+  `https://` addresses show a certificate warning first, unless the device has the Caddy
+  certificate installed. Nothing can avoid that. On a device with the certificate, they also land
+  on the page cleanly. Caddy makes a certificate for each name on demand (`ask` below).
+- **Chrome on Android never trusts a certificate added by hand**, so it always shows the
+  warning for typed `https://` addresses. The pop-up itself still works.
+
+### 12.1 Install the service
+
+At home (it downloads three files):
+
+```bash
+sudo mkdir -p /opt/mcs-portal/www
+B=https://raw.githubusercontent.com/dbwg2009/file-hosting/main/mcs-pi/portal
+sudo curl -fsSL -o /opt/mcs-portal/mcs-portal.py       $B/mcs-portal.py
+sudo curl -fsSL -o /opt/mcs-portal/www/index.html      $B/www/index.html
+sudo curl -fsSL -o /etc/systemd/system/mcs-portal.service $B/mcs-portal.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now mcs-portal
+curl -s -H 'Host: info.mcs.home.arpa' http://127.0.0.1:8099/api/show | head -c 200; echo
+```
+
+(Until the pull request with this guide is merged, use `add-pi-services-guide` in place of
+`main` in the `B=` line.)
+
+The last line should print JSON that starts with `{"ok": true, "clock": …` and shows the
+loaded show's title. `{"ok": false}` means Ontime isn't running.
+
+**Logo:** put the MCS Hall / Grey Room logo at `/opt/mcs-portal/www/logo.png`. A PNG about
+200 px tall with a transparent background works best on the dark page. With no logo, the page
+just shows the name. Colours are at the top of `index.html`, under "Change these to restyle the
+page".
+
+### 12.2 Caddy
+
+Add to `/etc/caddy/Caddyfile`. The **global options block must be the very first thing in the
+file**, before the `(login)` snippet:
+
+```caddy
+{
+	# Who may get an on-demand certificate: mcs-portal says yes to anything outside mcs.home.arpa
+	on_demand_tls {
+		ask http://127.0.0.1:8099/ask
+	}
+}
+```
+
+At the end of the file:
+
+```caddy
+# Landing page (plain HTTP so it works before the certificate is installed)
+http://info.mcs.home.arpa {
+	reverse_proxy 127.0.0.1:8099
+}
+
+# Every other plain-HTTP name: the phones' "is there internet?" checks, and anything typed in
+http:// {
+	reverse_proxy 127.0.0.1:8099
+	# If mcs-portal is down: tell every device "all fine", so nothing pops up mid-show
+	handle_errors 502 503 504 {
+		@android path */generate_204 */gen_204
+		respond @android 204
+		@windows path /connecttest.txt
+		respond @windows "Microsoft Connect Test" 200
+		@ncsi path /ncsi.txt
+		respond @ncsi "Microsoft NCSI" 200
+		respond "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>" 200
+	}
+}
+
+# Every other HTTPS name: certificate made on demand, then off to the landing page
+https:// {
+	tls internal {
+		on_demand
+	}
+	redir http://info.mcs.home.arpa/ 302
+}
+```
+
+Keep `http://info.mcs.home.arpa` as **its own block**. If it shares a block with `http://`, Caddy
+sends it to HTTPS instead.
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+```
+
+### 12.3 dnsmasq (show network only)
+
+In `/etc/dnsmasq.d/mcs.conf`, add these lines to the **show network only** block, under the DHCP
+lines. Keep them commented out at home like the rest of that block, or the Pi loses the internet
+at home.
+
+```ini
+#--- Landing page and pop-up (PI-SERVICES-INSTALL.md 12) ---
+#local=/#/
+#address=/#/10.102.10.30                  # every name outside mcs.home.arpa -> the Pi
+#address=/dns.msftncsi.com/131.107.255.255 # Windows checks this exact answer
+#address=/ntp.org/                         # chrony mustn't find itself as a time source
+#dhcp-option=option:router,10.102.10.30    # replaces the empty router line above
+```
+
+On the show network, uncomment them, and **delete** the older empty
+`dhcp-option=option:router` line (only one router line may be active). Then:
+
+```bash
+sudo dnsmasq --test && sudo systemctl restart dnsmasq
+dig +short captive.apple.com @127.0.0.1      # 10.102.10.30
+dig +short ontime.mcs.home.arpa @127.0.0.1   # 10.102.10.30 (still its own site)
+```
+
+**Why the router line:** some phones only check for a sign-in page, and only stay on the Wi-Fi,
+when DHCP gives them a router. The Pi is named as the router, but it has no route anywhere
+beyond 10.102.0.0/16 (no gateway of its own), so nothing gets out. Fixed kit with manual
+addresses is not affected.
+
+### 12.4 Test it
+
+1. On a phone that has never joined MCSHall-Show (or after "Forget this network" and 12.5), join
+   it. The pop-up should open with the page. Tap **Continue**, then **Done** if the phone shows it.
+2. Leave and rejoin: no pop-up.
+3. In a browser, type `http://example.com`: you land on the page.
+4. Start a cue in Ontime: the page's Now, Left and Next follow it within 2 seconds. Start the
+   interval: the big countdown appears.
+5. On a QLab Mac or a reserved iPad, rejoin the Wi-Fi: no pop-up.
+
+### 12.5 Day to day
+
+| Task | How |
+| --- | --- |
+| See which devices have tapped Continue | `sudo cat /var/lib/mcs-portal/accepted.json` |
+| Make every device see the pop-up again (e.g. new term) | `sudo systemctl stop mcs-portal && sudo rm /var/lib/mcs-portal/accepted.json && sudo systemctl start mcs-portal` |
+| Change the show info | Nothing to do: it's whatever project Ontime has loaded |
+| Turn the pop-up off on show day | Comment out `address=/#/10.102.10.30` and `local=/#/`, then `sudo systemctl restart dnsmasq`. Phones then just see "no internet" and no pop-up. |
+
+**If mcs-portal stops**, Caddy answers every device's check with "all fine" (the
+`handle_errors` lines), so nothing pops up and the show kit isn't affected. The landing page is
+missing until you run `sudo systemctl restart mcs-portal`. The Kuma monitor in 7.2 shows it.
+
+iPhones and Androids use a private MAC address for each network. Some versions change it every
+few weeks, so now and then a phone sees the pop-up again. That's expected.
 
 ---
 
