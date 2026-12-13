@@ -4,7 +4,7 @@ One menu, 6 phases, in order. Every phase can be run again. Log: `C:\MCS-Setup\l
 
 ## Run
 
-1. Fresh Windows 11 Pro, local admin account `MCS-LX`, internet connected.
+1. Fresh Windows 11 Pro, local admin account `mcsdrama`, internet connected.
 2. Copy this folder to the Desktop.
 3. Double-click `RUN-ME.cmd` → Yes to the admin prompt.
 4. Type `A` (runs every phase not yet done). It stops for restarts and manual steps: restart, run `RUN-ME.cmd`, `A` again.
@@ -24,7 +24,7 @@ Restart after 6 → boots into Eos.
 
 ## After
 
-- Way out of the kiosk: Ctrl+Alt+Del → Sign out → Other user → `MCS-LX`.
+- Way out of the kiosk: Ctrl+Alt+Del → Sign out → Other user → `mcsdrama`.
 - Pi side of backups: `mcs-backup\INSTALL.md` Part 2 (on the Pi).
 - Tests: install manual 12.1, T29 and `nomad-kiosk\KIOSK.md` K1–K8.
 - `restic.exe` 0.19.1 is already in `mcs-backup\nomad\tools` (SHA-256 checked against restic's release list).

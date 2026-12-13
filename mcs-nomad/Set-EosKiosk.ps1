@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
   Locks MCS-NOMAD into an Eos-only kiosk (Windows 11 Pro, Assigned Access "restricted user experience").
-  Run in an ADMIN PowerShell, signed in as MCS-LX, after Eos is installed and set up (7.1 steps 1-20).
+  Run in an ADMIN PowerShell, signed in as mcsdrama, after Eos is installed and set up (7.1 steps 1-20).
 
 .DESCRIPTION
   - Kiosk account: "MCS Show" (local standard user, created and auto-signed-in by Windows)
   - Only Eos (every .exe under C:\Program Files\ETC) and the watchdog may run for that account
   - No taskbar, no Start, no Explorer, no Settings, no Task Manager, no PowerShell for that account
   - EosWatchdog.exe starts Eos at sign-in and restarts it within ~5 s if it closes
-  - MCS-LX (admin) is not affected: Ctrl+Alt+Del > Sign out > Other user > MCS-LX
+  - mcsdrama (admin) is not affected: Ctrl+Alt+Del > Sign out > Other user > mcsdrama
 
   -Edit     opens C:\MCS-Kiosk\kiosk.ini in Notepad (wallpaper, what happens when Eos closes, ...)
             Saved changes apply within 2 s while the kiosk is running; no re-run needed
@@ -106,7 +106,7 @@ if (-not (Test-Path $KioskDir)) { New-Item -ItemType Directory -Path $KioskDir |
 # ---------------------------------------------------------------------------
 $IniPath = Join-Path $KioskDir 'kiosk.ini'
 $IniDefault = @'
-; MCS-NOMAD kiosk settings. Edit as MCS-LX, save: applies within 2 seconds (no restart).
+; MCS-NOMAD kiosk settings. Edit as mcsdrama, save: applies within 2 seconds (no restart).
 ; Lines starting with ; are comments.
 
 ; What happens when Eos closes:
@@ -459,6 +459,6 @@ if ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\
 }
 
 Write-Host "`nDone. Restart: Windows signs in as '$KioskName' and opens Eos." -ForegroundColor Green
-Write-Host 'Get out: Ctrl+Alt+Del > Sign out > Other user > MCS-LX.'
+Write-Host 'Get out: Ctrl+Alt+Del > Sign out > Other user > mcsdrama.'
 Write-Host 'Change wallpaper / what happens when Eos closes: .\Set-EosKiosk.ps1 -Edit  (applies within 2 s)'
-Write-Host 'Something Eos needs got blocked? As MCS-LX: .\Set-EosKiosk.ps1 -Status, then rerun with -ExtraApps ''<path>''.'
+Write-Host 'Something Eos needs got blocked? As mcsdrama: .\Set-EosKiosk.ps1 -Status, then rerun with -ExtraApps ''<path>''.'

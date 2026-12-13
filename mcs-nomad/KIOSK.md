@@ -5,13 +5,13 @@ Windows 11 Pro → Assigned Access, restricted user experience (multi-app kiosk)
 | Account | Type | Gets |
 |---|---|---|
 | `MCS Show` | Standard, no password, auto sign-in | Eos only. No taskbar, Start, Explorer, Settings, Task Manager, PowerShell |
-| `MCS-LX` | Admin (envelope) | Normal Windows. Not affected by the kiosk |
+| `mcsdrama` | Admin (envelope) | Normal Windows. Not affected by the kiosk |
 
 Files: `Set-EosKiosk.ps1` (this folder). Installs to `C:\MCS-Kiosk` (watchdog, config, logs).
 
 ## Before
 
-Build sheet 7.1 steps 1–20 done, as `MCS-LX`. Then, in Eos (Shell → Settings → General):
+Build sheet 7.1 steps 1–20 done, as `mcsdrama`. Then, in Eos (Shell → Settings → General):
 
 | Setting | Value |
 |---|---|
@@ -19,9 +19,9 @@ Build sheet 7.1 steps 1–20 done, as `MCS-LX`. Then, in Eos (Shell → Settings
 | Fullscreen ETCnomad | On |
 | Show / Media / Model Archive Path | `C:\MCS-Shows\Eos` |
 
-Launch Eos once as `MCS-LX`, close it, accept any firewall prompt (Private).
+Launch Eos once as `mcsdrama`, close it, accept any firewall prompt (Private).
 
-## Install (admin PowerShell, as MCS-LX)
+## Install (admin PowerShell, as mcsdrama)
 
 ```powershell
 cd <USB>\nomad-kiosk
@@ -57,13 +57,13 @@ Stick feedback under the kiosk = Windows message box over Eos ("MCS backup: done
 | K4 | Eos: save show, then open it | Saved in `C:\MCS-Shows\Eos` |
 | K5 | Eos output: sACN on `LX`, iRFR/OSC on `CONTROL` | As T-tests 7/9 |
 | K6 | Plug `MCS-BACKUP` stick | Message box "done", stick log written |
-| K7 | Ctrl+Alt+Del → Sign out → Other user → `MCS-LX` | Normal desktop |
-| K8 | Restart from `MCS-LX` | Back into kiosk |
+| K7 | Ctrl+Alt+Del → Sign out → Other user → `mcsdrama` | Normal desktop |
+| K8 | Restart from `mcsdrama` | Back into kiosk |
 
 K1 fails and Eos shows a blocked-app message, or something in Eos won't open:
 
 ```powershell
-# as MCS-LX, admin
+# as mcsdrama, admin
 .\Set-EosKiosk.ps1 -Status                       # lists what got blocked
 .\Set-EosKiosk.ps1 -ExtraApps 'C:\path\blocked.exe'
 ```
@@ -72,7 +72,7 @@ Eos opens in Shell or windowed: set the 3 Eos settings above again from inside t
 
 ## Kiosk settings
 
-As `MCS-LX`, admin PowerShell, in this folder:
+As `mcsdrama`, admin PowerShell, in this folder:
 
 ```powershell
 .\Set-EosKiosk.ps1 -Edit        # opens C:\MCS-Kiosk\kiosk.ini in Notepad
@@ -102,16 +102,16 @@ Watchdog log (kiosk account): `C:\Users\<kiosk>\AppData\Local\Temp\EosWatchdog.l
 
 | Task | How |
 |---|---|
-| Get to Windows | Ctrl+Alt+Del → Sign out → Other user → `MCS-LX` |
-| Eos update | As `MCS-LX`. Install, then rerun `.\Set-EosKiosk.ps1` (new exes must be re-listed). Restart |
-| Windows update | As `MCS-LX`, per 7.1 step 3–4 |
+| Get to Windows | Ctrl+Alt+Del → Sign out → Other user → `mcsdrama` |
+| Eos update | As `mcsdrama`. Install, then rerun `.\Set-EosKiosk.ps1` (new exes must be re-listed). Restart |
+| Windows update | As `mcsdrama`, per 7.1 step 3–4 |
 | Kiosk off | `.\Set-EosKiosk.ps1 -Remove`, restart |
 | Current config | `.\Set-EosKiosk.ps1 -Status` |
 | Kiosk errors | Event Viewer → Applications and Services Logs → Microsoft → Windows → AssignedAccess, AssignedAccessManager, AppLocker → EXE and DLL |
 
 ## Limits
 
-- Ctrl+Alt+Del still offers Sign out / Switch user / Power: anyone can reach the sign-in screen; only `MCS-LX` (password) gets Windows.
+- Ctrl+Alt+Del still offers Sign out / Switch user / Power: anyone can reach the sign-in screen; only `mcsdrama` (password) gets Windows.
 - Anyone can power off from the sign-in screen.
 - If the ETC launcher stays running after Eos closes, the watchdog waits for it to close before relaunching.
 - Kiosk needs UAC on. Sign-in from console only (no RDP).
