@@ -52,7 +52,7 @@ Stick feedback under the kiosk = Windows message box over Eos ("MCS backup: done
 | # | Check | Pass |
 |---|---|---|
 | K1 | Power on, hands off | Signs in as `MCS Show`, Eos opens full-screen on all 3 screens, Primary, no taskbar |
-| K2 | Eos: exit to Windows | Eos back within ~10 s |
+| K2 | Eos: exit to Windows | Eos back within ~5 s (per `OnEosExit`) |
 | K3 | Win, Win+R, Win+E, Ctrl+Shift+Esc, right-click desktop | Nothing usable opens |
 | K4 | Eos: save show, then open it | Saved in `C:\MCS-Shows\Eos` |
 | K5 | Eos output: sACN on `LX`, iRFR/OSC on `CONTROL` | As T-tests 7/9 |
@@ -69,6 +69,34 @@ K1 fails and Eos shows a blocked-app message, or something in Eos won't open:
 ```
 
 Eos opens in Shell or windowed: set the 3 Eos settings above again from inside the kiosk (they're in Eos, not Windows).
+
+## Kiosk settings
+
+As `MCS-LX`, admin PowerShell, in this folder:
+
+```powershell
+.\Set-EosKiosk.ps1 -Edit        # opens C:\MCS-Kiosk\kiosk.ini in Notepad
+```
+
+Save → applies within 2 s, no restart. Same values from the command line (also re-applies the kiosk):
+
+```powershell
+.\Set-EosKiosk.ps1 -Wallpaper 'D:\poster.jpg' -WallpaperStyle Fill
+.\Set-EosKiosk.ps1 -OnEosExit Nothing -ExitMessage 'Eos closed. Win key > Eos to reopen.'
+```
+
+| Key | Values | Default |
+|---|---|---|
+| `OnEosExit` | `Relaunch`, `Nothing` (stay on wallpaper; Win key → Eos tile reopens), `SignOut`, `Restart`, `Shutdown` | `Relaunch` |
+| `RelaunchDelaySeconds` | seconds | `3` |
+| `ExitMessage` | pop-up text when Eos closes, `\n` = new line; action runs after OK | blank |
+| `Wallpaper` | full path, `.jpg/.png/.bmp` (`-Wallpaper` copies it into `C:\MCS-Kiosk`) | blank |
+| `WallpaperStyle` | `Fill`, `Fit`, `Stretch`, `Centre`, `Tile`, `Span` | `Fill` |
+| `BackgroundColour` | `R G B` | `0 0 0` |
+| `StartDelaySeconds` | wait after sign-in before opening Eos | `0` |
+
+Needs a re-run (not kiosk.ini): taskbar `-ShowTaskbar` (rerun without it to hide); allowed programs `-ExtraApps`.
+Watchdog log (kiosk account): `C:\Users\<kiosk>\AppData\Local\Temp\EosWatchdog.log`.
 
 ## Maintenance
 
