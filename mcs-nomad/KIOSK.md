@@ -1,0 +1,99 @@
+# MCS-NOMAD: Eos kiosk
+
+Windows 11 Pro → Assigned Access, restricted user experience (multi-app kiosk), one allowed app set (Eos), taskbar hidden, auto sign-in. Shell Launcher is Enterprise/Education/IoT only: not available on Pro.
+
+| Account | Type | Gets |
+|---|---|---|
+| `MCS Show` | Standard, no password, auto sign-in | Eos only. No taskbar, Start, Explorer, Settings, Task Manager, PowerShell |
+| `MCS-LX` | Admin (envelope) | Normal Windows. Not affected by the kiosk |
+
+Files: `Set-EosKiosk.ps1` (this folder). Installs to `C:\MCS-Kiosk` (watchdog, config, logs).
+
+## Before
+
+Build sheet 7.1 steps 1–20 done, as `MCS-LX`. Then, in Eos (Shell → Settings → General):
+
+| Setting | Value |
+|---|---|
+| Open in "Shell" E.C.U. | Off (boots straight into Primary) |
+| Fullscreen ETCnomad | On |
+| Show / Media / Model Archive Path | `C:\MCS-Shows\Eos` |
+
+Launch Eos once as `MCS-LX`, close it, accept any firewall prompt (Private).
+
+## Install (admin PowerShell, as MCS-LX)
+
+```powershell
+cd <USB>\nomad-kiosk
+Unblock-File .\Set-EosKiosk.ps1
+.\Set-EosKiosk.ps1
+Restart-Computer
+```
+
+Launcher not found → right-click **Launch Eos Family** → Properties → copy Target:
+
+```powershell
+.\Set-EosKiosk.ps1 -Launcher 'C:\Program Files\ETC\EosFamily\v3\<target>.exe'
+```
+
+## Backup task (must redo after kiosk)
+
+The USB-stick task must run as SYSTEM, or it never fires while `MCS Show` is signed in:
+
+```powershell
+cd <USB>\mcs-backup\nomad
+.\Setup-MCSBackup.ps1
+```
+
+Stick feedback under the kiosk = Windows message box over Eos ("MCS backup: done … safe to pull"). Pi pull/push over SMB is unaffected.
+
+## First boot checks
+
+| # | Check | Pass |
+|---|---|---|
+| K1 | Power on, hands off | Signs in as `MCS Show`, Eos opens full-screen on all 3 screens, Primary, no taskbar |
+| K2 | Eos: exit to Windows | Eos back within ~10 s |
+| K3 | Win, Win+R, Win+E, Ctrl+Shift+Esc, right-click desktop | Nothing usable opens |
+| K4 | Eos: save show, then open it | Saved in `C:\MCS-Shows\Eos` |
+| K5 | Eos output: sACN on `LX`, iRFR/OSC on `CONTROL` | As T-tests 7/9 |
+| K6 | Plug `MCS-BACKUP` stick | Message box "done", stick log written |
+| K7 | Ctrl+Alt+Del → Sign out → Other user → `MCS-LX` | Normal desktop |
+| K8 | Restart from `MCS-LX` | Back into kiosk |
+
+K1 fails and Eos shows a blocked-app message, or something in Eos won't open:
+
+```powershell
+# as MCS-LX, admin
+.\Set-EosKiosk.ps1 -Status                       # lists what got blocked
+.\Set-EosKiosk.ps1 -ExtraApps 'C:\path\blocked.exe'
+```
+
+Eos opens in Shell or windowed: set the 3 Eos settings above again from inside the kiosk (they're in Eos, not Windows).
+
+## Maintenance
+
+| Task | How |
+|---|---|
+| Get to Windows | Ctrl+Alt+Del → Sign out → Other user → `MCS-LX` |
+| Eos update | As `MCS-LX`. Install, then rerun `.\Set-EosKiosk.ps1` (new exes must be re-listed). Restart |
+| Windows update | As `MCS-LX`, per 7.1 step 3–4 |
+| Kiosk off | `.\Set-EosKiosk.ps1 -Remove`, restart |
+| Current config | `.\Set-EosKiosk.ps1 -Status` |
+| Kiosk errors | Event Viewer → Applications and Services Logs → Microsoft → Windows → AssignedAccess, AssignedAccessManager, AppLocker → EXE and DLL |
+
+## Limits
+
+- Ctrl+Alt+Del still offers Sign out / Switch user / Power: anyone can reach the sign-in screen; only `MCS-LX` (password) gets Windows.
+- Anyone can power off from the sign-in screen.
+- If the ETC launcher stays running after Eos closes, the watchdog waits for it to close before relaunching.
+- Kiosk needs UAC on. Sign-in from console only (no RDP).
+
+## Sources
+
+- [Assigned Access overview (editions incl. Pro)](https://learn.microsoft.com/en-us/windows/configuration/assigned-access/)
+- [Assigned Access XML: AutoLaunch, AutoLogonAccount](https://learn.microsoft.com/windows/configuration/assigned-access/configuration-file)
+- [Restricted user experience quickstart (remove snippet)](https://learn.microsoft.com/en-us/windows/configuration/assigned-access/quickstart-restricted-user-experience)
+- [Shell Launcher (Enterprise/Education/IoT only)](https://learn.microsoft.com/windows/configuration/shell-launcher)
+- [ETCnomad with Eos (launcher, dongle)](https://www.etcconnect.com/webdocs/Controls/ETCnomadSetupGuide/Content/UsingETCnomadWithEos.htm)
+- [ECU Settings → General](https://etcconnect.com/webdocs/controls/eosfamilyonlinehelp/en-us/content/31_Eos_Configuration_Utility/Settings_General.htm)
+- [ETC forum: dedicated Nomad PC (ETC: not officially supported)](https://community.etcconnect.com/control_consoles/eos-family-consoles/f/eos-family/39487/creating-a-dedicated-nomad-pc)
