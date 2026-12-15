@@ -82,6 +82,62 @@ static class MCSBrowserApp
 
 class BrowserForm : Form
 {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool DeleteFile(string path);
+
+    static string SafeVersion(string eng)
+    {
+        try { return CoreWebView2Environment.GetAvailableBrowserVersionString(eng); } catch (Exception ex) { return "? (" + ex.Message + ")"; }
+    }
+
+    // Fixed Version runtime: its sandboxed processes run as app containers, so the folder must grant
+    // ALL APPLICATION PACKAGES (S-1-15-2-1) and ALL RESTRICTED APPLICATION PACKAGES (S-1-15-2-2) read/run.
+    // Without that, start-up fails with 0x80080005. Also strip "downloaded from the internet" marks.
+    static string PrepareRuntime(string dir)
+    {
+        int unblocked = 0;
+        try
+        {
+            foreach (var f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                if (DeleteFile(f + ":Zone.Identifier")) unblocked++;
+            if (unblocked > 0) MCSBrowserApp.Log("runtime: unblocked " + unblocked + " files");
+        }
+        catch (Exception ex) { MCSBrowserApp.Log("runtime: unblock failed: " + ex.Message); }
+
+        try
+        {
+            var di = new DirectoryInfo(dir);
+            var sec = di.GetAccessControl(System.Security.AccessControl.AccessControlSections.Access);
+            var rules = sec.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier));
+            bool changed = false;
+            foreach (var s in new[] { "S-1-15-2-1", "S-1-15-2-2" })
+            {
+                var sid = new System.Security.Principal.SecurityIdentifier(s);
+                bool has = false;
+                foreach (System.Security.AccessControl.FileSystemAccessRule r in rules)
+                    if (r.IdentityReference.Equals(sid) && r.AccessControlType == System.Security.AccessControl.AccessControlType.Allow
+                        && (r.FileSystemRights & System.Security.AccessControl.FileSystemRights.ReadAndExecute) == System.Security.AccessControl.FileSystemRights.ReadAndExecute
+                        && (r.InheritanceFlags & System.Security.AccessControl.InheritanceFlags.ObjectInherit) != 0)
+                        has = true;
+                if (!has)
+                {
+                    sec.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(sid,
+                        System.Security.AccessControl.FileSystemRights.ReadAndExecute,
+                        System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+                        System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+                    changed = true;
+                }
+            }
+            if (changed) { di.SetAccessControl(sec); MCSBrowserApp.Log("runtime: granted app-container read/run on " + dir); }
+            else MCSBrowserApp.Log("runtime: app-container permissions already present");
+            return "";
+        }
+        catch (Exception ex)
+        {
+            MCSBrowserApp.Log("runtime: permission fix failed: " + ex.Message);
+            return "\n\nFix (admin Command Prompt):\nicacls \"" + dir + "\" /grant *S-1-15-2-1:(OI)(CI)RX *S-1-15-2-2:(OI)(CI)RX /T";
+        }
+    }
+
     readonly WebView2 web = new WebView2();
     readonly Label title = new Label();
     readonly Dictionary<string, string> cfg;
@@ -171,31 +227,46 @@ class BrowserForm : Form
         {
             try
             {
-                // Fixed Version runtime beside the exe (needed on tiny11 / no Edge); otherwise the installed runtime
+                // Engines to try: the installed WebView2 runtime first (normal Windows), then the bundled Fixed Version
+                // runtime beside the exe (tiny11 / no Edge). The bundled one needs read/run for the app-container SIDs.
                 string rt = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WebView2Runtime");
-                string rtDir = File.Exists(Path.Combine(rt, "msedgewebview2.exe")) ? rt : null;
-                string ver;
-                try { ver = CoreWebView2Environment.GetAvailableBrowserVersionString(rtDir); } catch (Exception vx) { ver = "none (" + vx.Message + ")"; }
+                bool haveRt = File.Exists(Path.Combine(rt, "msedgewebview2.exe"));
+                string instVer = null;
+                try { instVer = CoreWebView2Environment.GetAvailableBrowserVersionString(null); } catch (Exception vx) { MCSBrowserApp.Log("installed runtime: none (" + vx.Message + ")"); }
                 bool admin = new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
                                  .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
-                MCSBrowserApp.Log("engine " + (rtDir ?? "installed runtime") + " version " + ver + ", elevated " + admin + ", data " + dataDir);
+                MCSBrowserApp.Log("installed runtime " + (instVer ?? "none") + ", bundled " + (haveRt ? rt : "none") + ", elevated " + admin + ", data " + dataDir);
 
-                // Try: normal folder; then a fresh folder (an old/locked one, or one used at another elevation, gives 0x80080005)
+                var engines = new List<string>();
+                if (!string.IsNullOrEmpty(instVer)) engines.Add(null);
+                if (haveRt) engines.Add(rt);
+                if (engines.Count == 0) throw new Exception("No WebView2 engine: no installed runtime and no WebView2Runtime folder beside MCSBrowser.exe.");
+
                 Exception last = null;
-                string[] folders = { dataDir, dataDir + "-" + DateTime.Now.ToString("yyyyMMddHHmmss") };
-                foreach (var folder in folders)
+                string used = null;
+                string aclNote = "";
+                bool ok = false;
+                foreach (var eng in engines)
                 {
-                    try
+                    if (eng != null) aclNote = PrepareRuntime(eng);
+                    string ver = eng == null ? instVer : SafeVersion(eng);
+                    // Normal data folder, then a fresh one (a locked folder or one made by another version/elevation fails too)
+                    string[] folders = { dataDir, dataDir + "-" + DateTime.Now.ToString("yyyyMMddHHmmss") };
+                    foreach (var folder in folders)
                     {
-                        var env = await CoreWebView2Environment.CreateAsync(rtDir, folder, new CoreWebView2EnvironmentOptions());
-                        await web.EnsureCoreWebView2Async(env);
-                        MCSBrowserApp.Log("engine started, data " + folder);
-                        last = null;
-                        break;
+                        try
+                        {
+                            var env = await CoreWebView2Environment.CreateAsync(eng, folder, new CoreWebView2EnvironmentOptions());
+                            await web.EnsureCoreWebView2Async(env);
+                            MCSBrowserApp.Log("engine started: " + (eng ?? "installed runtime") + " " + ver + ", data " + folder);
+                            ok = true;
+                            break;
+                        }
+                        catch (Exception tx) { last = tx; used = (eng ?? "installed runtime") + " " + ver; MCSBrowserApp.Log("engine attempt failed (" + used + ", " + folder + "): " + tx.Message); }
                     }
-                    catch (Exception tx) { last = tx; MCSBrowserApp.Log("engine attempt failed (" + folder + "): " + tx.Message); }
+                    if (ok) break;
                 }
-                if (last != null) throw new Exception(last.Message + "\nEngine: " + (rtDir ?? "installed WebView2 runtime") + " " + ver + "\nElevated: " + admin, last);
+                if (!ok) throw new Exception(last.Message + "\nEngine: " + used + "\nElevated: " + admin + aclNote, last);
                 var c = web.CoreWebView2;
                 c.Settings.AreDevToolsEnabled = false;
                 c.Settings.AreDefaultContextMenusEnabled = false;

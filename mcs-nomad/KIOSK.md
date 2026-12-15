@@ -110,7 +110,7 @@ Save → applies within 2 s, no restart. Same values from the command line (also
 | `BrowserPrivate` | `true` forget on close; `false` remember logins | `false` |
 
 Full-screen on one screen: Settings → System → Display, note the order left to right, set `BrowserScreen`.
-tiny11 / no Edge: copy the `WebView2Runtime` folder from `MCSBrowser-tiny11.zip` into `browser\` before running the script; it is signature-checked, then copied to `C:\MCS-Kiosk`.
+tiny11 / no Edge: copy the `WebView2Runtime` folder from `MCSBrowser-tiny11.zip` into `browser\` before running the script; it is signature-checked, then copied to `C:\MCS-Kiosk`. The script grants `ALL APPLICATION PACKAGES` and `ALL RESTRICTED APPLICATION PACKAGES` read/run on `C:\MCS-Kiosk` (without it: error 0x80080005). The exe prefers an installed WebView2 runtime and falls back to the bundled one.
 WebView2 runtime updated (Windows Update while online) → rerun `.\Set-EosKiosk.ps1`: its program paths change.
 
 Needs a re-run (not kiosk.ini): taskbar `-ShowTaskbar` (rerun without it to hide); allowed programs `-ExtraApps`.

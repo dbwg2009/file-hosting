@@ -453,6 +453,7 @@ if (Test-Path "$bsrc\MCSBrowser.cs") {
         Ok 'WebView2Runtime: all signatures valid'
         if (Test-Path $rtDst) { Remove-Item $rtDst -Recurse -Force }
         Copy-Item $rtSrc $rtDst -Recurse -Force
+        Get-ChildItem $rtDst -Recurse -File | Unblock-File
         $wvRoot = $rtDst
     } elseif (Test-Path "$rtDst\msedgewebview2.exe") {
         $wvRoot = $rtDst
@@ -483,7 +484,8 @@ if ($BackgroundColour)            { Set-IniValue 'BackgroundColour' $BackgroundC
 if ($StartDelaySeconds -ge 0)     { Set-IniValue 'StartDelaySeconds' $StartDelaySeconds }
 
 # Kiosk account may read/run C:\MCS-Kiosk, not change it
-& icacls $KioskDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+# S-1-15-2-1 / S-1-15-2-2 = ALL (RESTRICTED) APPLICATION PACKAGES: the WebView2 engine's sandboxed processes need read/run
+& icacls $KioskDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' '*S-1-15-2-1:(OI)(CI)RX' '*S-1-15-2-2:(OI)(CI)RX' | Out-Null
 Ok "$KioskDir locked (Users read/run only)"
 
 # Start-menu shortcut (needed for the Start pin)
