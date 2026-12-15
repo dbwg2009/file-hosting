@@ -113,7 +113,7 @@ class BrowserForm : Form
         cfg = ReadIni(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "kiosk.ini"));
         home = S("BrowserHome", "https://mcs.home.arpa");
         // BrowserAllow: comma-separated host patterns, * = any characters (e.g. *.mcs.home.arpa, mcs.home.arpa)
-        foreach (var pat in S("BrowserAllow", "mcs.home.arpa,*.mcs.home.arpa").Split(',').Select(x => x.Trim()).Where(x => x != ""))
+        foreach (var pat in S("BrowserAllow", "mcs.home.arpa,*.mcs.home.arpa").Split(new[] { ',' }).Select(x => x.Trim()).Where(x => x != ""))
             allow.Add(new Regex("^" + Regex.Escape(pat).Replace("\\*", "[^/]*") + "$", RegexOptions.IgnoreCase));
 
         Text = "MCS Hall";
@@ -125,7 +125,7 @@ class BrowserForm : Form
         bar.Controls.Add(Btn("\u25C0 Back", (s, e) => { if (web.CanGoBack) web.GoBack(); }));
         bar.Controls.Add(Btn("Fwd \u25B6", (s, e) => { if (web.CanGoForward) web.GoForward(); }));
         bar.Controls.Add(Btn("\u21BB Reload", (s, e) => web.Reload()));
-        foreach (var bm in S("BrowserButtons", "").Split(';').Select(x => x.Trim()).Where(x => x.Contains("|")))
+        foreach (var bm in S("BrowserButtons", "").Split(new[] { ';' }).Select(x => x.Trim()).Where(x => x.Contains("|")))
         {
             var parts = bm.Split(new[] { '|' }, 2);
             string url = parts[1].Trim();

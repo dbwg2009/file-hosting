@@ -339,7 +339,7 @@ static class EosWatchdog
     static void HotkeyThread(string spec)
     {
         uint mods = 0x4000, vk = 0;   // MOD_NOREPEAT
-        foreach (var part in spec.Split('+').Select(x => x.Trim().ToUpperInvariant()))
+        foreach (var part in spec.Split(new[] { '+' }).Select(x => x.Trim().ToUpperInvariant()))
         {
             if (part == "CTRL" || part == "CONTROL") mods |= 2;
             else if (part == "ALT") mods |= 1;
