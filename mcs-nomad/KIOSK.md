@@ -59,7 +59,7 @@ Stick feedback under the kiosk = Windows message box over Eos ("MCS backup: done
 | K6 | Plug `MCS-BACKUP` stick | Message box "done", stick log written |
 | K7 | Ctrl+Alt+Del → Sign out → Other user → `mcsdrama` | Normal desktop |
 | K8 | Restart from `mcsdrama` | Back into kiosk |
-| K9 | Ctrl+Alt+B; Ontime button; try a link off the Pi | Browser full-screen on TS-03; Ontime loads, no cert warning; off-Pi blocked |
+| K9 | Ctrl+Alt+F12; Ontime button; try a link off the Pi; Ctrl+Alt+B in Eos | Browser window opens; Ontime loads, no cert warning; off-Pi blocked; Eos Intensity Block still works |
 
 K1 fails and Eos shows a blocked-app message, or something in Eos won't open:
 
@@ -98,18 +98,19 @@ Save → applies within 2 s, no restart. Same values from the command line (also
 
 ### Kiosk browser (Pi pages)
 
-**Ctrl+Alt+B** in the kiosk opens `MCSBrowser` (Edge engine, WebView2) full-screen on screen 3. It only opens `*.mcs.home.arpa`; everything else, downloads, right-click and dev tools are blocked. The toolbar has Home, Back, Fwd, Reload, Ontime, Docs and Close. Esc minimises it, and Ctrl+Alt+B brings it back. Logins are remembered.
+**Ctrl+Alt+F12** in the kiosk opens `MCSBrowser` (Edge engine, WebView2) as a normal window. (Not Ctrl+Alt+B: that's Eos Intensity Block.) It only opens `*.mcs.home.arpa`; everything else, downloads, right-click and dev tools are blocked. The toolbar has Home, Back, Fwd, Reload, Ontime, Docs and Close. Ctrl+Alt+F12 again brings it to the front. Logins are remembered.
 
 | Key | Values | Default |
 |---|---|---|
-| `BrowserHotkey` | `Ctrl`/`Alt`/`Shift`/`Win` + letter, digit or F-key; `Off` | `Ctrl+Alt+B` (change needs a sign-out) |
+| `BrowserHotkey` | `Ctrl`/`Alt`/`Shift`/`Win` + letter, digit or F-key; `Off`. Not an Eos shortcut (Ctrl+Alt+letters, Alt+letters, F1–F9) | `Ctrl+Alt+F12` (change needs a sign-out) |
 | `BrowserHome` | URL | `https://mcs.home.arpa` |
 | `BrowserAllow` | hosts, comma-separated, `*` wildcard | `mcs.home.arpa,*.mcs.home.arpa` |
 | `BrowserButtons` | `Name\|URL;Name\|URL` | Ontime, Docs |
-| `BrowserScreen` | `0` window; `1`,`2`,`3`… full-screen, counted left→right in Display settings | `3` |
+| `BrowserScreen` | `0` window; `1`,`2`,`3`… full-screen, counted left→right in Display settings | `0` |
 | `BrowserPrivate` | `true` forget on close; `false` remember logins | `false` |
 
-Wrong screen → Settings → System → Display, note the order left to right, set `BrowserScreen`.
+Full-screen on one screen: Settings → System → Display, note the order left to right, set `BrowserScreen`.
+tiny11 / no Edge: copy the `WebView2Runtime` folder from `MCSBrowser-tiny11.zip` into `browser\` before running the script; it is signature-checked, then copied to `C:\MCS-Kiosk`.
 WebView2 runtime updated (Windows Update while online) → rerun `.\Set-EosKiosk.ps1`: its program paths change.
 
 Needs a re-run (not kiosk.ini): taskbar `-ShowTaskbar` (rerun without it to hide); allowed programs `-ExtraApps`.

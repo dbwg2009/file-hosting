@@ -136,16 +136,17 @@ $IniBrowser = @'
 
 ; ---- Kiosk browser (MCSBrowser.exe): Pi pages only ----
 ; Key that opens it (or brings it forward). Ctrl/Alt/Shift/Win + letter, digit or F1-F24. Off = no browser.
+; The hotkey is taken before Eos sees it: don't use an Eos shortcut (Ctrl+Alt+letters, Alt+letters, F1-F9 are Eos).
 ; Changing the hotkey needs a sign-out (or restart) of the kiosk account.
-BrowserHotkey=Ctrl+Alt+B
+BrowserHotkey=Ctrl+Alt+F12
 ; First page, and the Home button
 BrowserHome=https://mcs.home.arpa
 ; Hosts it may open, comma-separated, * = anything. Everything else is blocked.
 BrowserAllow=mcs.home.arpa,*.mcs.home.arpa
 ; Extra toolbar buttons: Name|URL;Name|URL
 BrowserButtons=Ontime|https://ontime.mcs.home.arpa;Docs|https://docs.mcs.home.arpa
-; 0 = normal window; 1, 2, 3... = full-screen on that screen, counted left to right in Windows display settings
-BrowserScreen=3
+; 0 = normal window (default); 1, 2, 3... = full-screen on that screen, counted left to right in Display settings
+BrowserScreen=0
 ; false = remembers logins (normal profile); true = forgets everything when closed
 BrowserPrivate=false
 '@
@@ -334,7 +335,7 @@ static class EosWatchdog
         catch (Exception e) { Log("start failed: " + e.Message); }
     }
 
-    // Hotkey (kiosk.ini BrowserHotkey, e.g. Ctrl+Alt+B) opens or brings forward the kiosk browser
+    // Hotkey (kiosk.ini BrowserHotkey, e.g. Ctrl+Alt+F12; Ctrl+Alt+B is Eos Intensity Block) opens or brings forward the kiosk browser
     static void HotkeyThread(string spec)
     {
         uint mods = 0x4000, vk = 0;   // MOD_NOREPEAT
@@ -377,7 +378,7 @@ static class EosWatchdog
 
         var c = ReadIni();
         ApplyWallpaper(c);
-        string hk = S(c, "BrowserHotkey", "Ctrl+Alt+B");
+        string hk = S(c, "BrowserHotkey", "Ctrl+Alt+F12");
         if (hk.ToLowerInvariant() != "off" && File.Exists(Path.Combine(Dir, "MCSBrowser.exe")))
         {
             var t = new Thread(() => HotkeyThread(hk)); t.IsBackground = true; t.Start();
@@ -443,10 +444,24 @@ if (Test-Path "$bsrc\MCSBrowser.cs") {
             "/r:$KioskDir\Microsoft.Web.WebView2.Core.dll" "/r:$KioskDir\Microsoft.Web.WebView2.WinForms.dll" "$bsrc\MCSBrowser.cs" 2>&1
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $browserExe)) { throw "browser compile failed:`n$bout" }
     Ok $browserExe
-    $wvRoot = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application"
+    # Engine: bundled Fixed Version runtime (browser\WebView2Runtime, needed on tiny11 / no Edge), else the installed one
+    $rtSrc = Join-Path $bsrc 'WebView2Runtime'
+    $rtDst = Join-Path $KioskDir 'WebView2Runtime'
+    if (Test-Path "$rtSrc\msedgewebview2.exe") {
+        $badSig = @(Get-ChildItem $rtSrc -Recurse -Include '*.exe', '*.dll' | Get-AuthenticodeSignature | Where-Object Status -ne 'Valid')
+        if ($badSig.Count) { throw "WebView2Runtime: $($badSig.Count) file(s) without a valid signature, e.g. $($badSig[0].Path) ($($badSig[0].Status)). Not installed." }
+        Ok 'WebView2Runtime: all signatures valid'
+        if (Test-Path $rtDst) { Remove-Item $rtDst -Recurse -Force }
+        Copy-Item $rtSrc $rtDst -Recurse -Force
+        $wvRoot = $rtDst
+    } elseif (Test-Path "$rtDst\msedgewebview2.exe") {
+        $wvRoot = $rtDst
+    } else {
+        $wvRoot = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application"
+    }
     $wvExes = @(Get-ChildItem $wvRoot -Recurse -Filter '*.exe' -ErrorAction SilentlyContinue | ForEach-Object FullName)
-    if ($wvExes.Count) { Ok "WebView2 runtime: $($wvExes.Count) programs allowed (rerun this script after a WebView2 update)" }
-    else { Warn "WebView2 runtime not found in ${wvRoot}: the browser won't start. Install the Evergreen WebView2 Runtime, rerun" }
+    if ($wvExes.Count) { Ok "WebView2 engine in ${wvRoot}: $($wvExes.Count) programs allowed" }
+    else { Warn "no WebView2 engine (tiny11 has none): put the WebView2Runtime folder in browser\ beside this script and rerun" }
 } else { Warn "no browser\MCSBrowser.cs beside this script: kiosk browser skipped" }
 Ok $exe
 if (-not (Test-Path $IniPath)) { ($IniDefault + $IniBrowser) | Set-Content $IniPath -Encoding ASCII; Ok "settings: $IniPath (defaults)" }
@@ -535,5 +550,5 @@ if ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\
 Write-Host "`nDone. Restart: Windows signs in as '$KioskName' and opens Eos." -ForegroundColor Green
 Write-Host 'Get out: Ctrl+Alt+Del > Sign out > Other user > mcsdrama.'
 Write-Host 'Change wallpaper / what happens when Eos closes / browser: .\Set-EosKiosk.ps1 -Edit'
-Write-Host 'Kiosk browser (Pi pages): Ctrl+Alt+B'
+Write-Host 'Kiosk browser (Pi pages): Ctrl+Alt+F12'
 Write-Host 'Something Eos needs got blocked? As mcsdrama: .\Set-EosKiosk.ps1 -Status, then rerun with -ExtraApps ''<path>''.'

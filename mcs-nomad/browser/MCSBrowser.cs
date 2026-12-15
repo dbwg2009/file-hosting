@@ -18,9 +18,41 @@ static class MCSBrowserApp
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
 
+    static string LogPath;
+
+    internal static void Log(string m)
+    {
+        string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + m + Environment.NewLine;
+        try { File.AppendAllText(LogPath, line); }
+        catch { try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "MCSBrowser.log"), line); } catch { } }
+    }
+
+    internal static void Fail(string what, Exception ex)
+    {
+        Log("FAILED " + what + ": " + ex);
+        MessageBox.Show(what + ":\n\n" + ex.Message + "\n\nLog: " + LogPath, "MCS kiosk browser", MessageBoxButtons.OK, MessageBoxIcon.Error);
+    }
+
     [STAThread]
     static void Main()
     {
+        string dir = AppDomain.CurrentDomain.BaseDirectory;
+        LogPath = Path.Combine(dir, "MCSBrowser.log");
+        // Handlers first, before anything touches the WebView2 DLLs
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (s, e) => Fail("Browser error", e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (s, e) => Fail("Browser crashed", e.ExceptionObject as Exception ?? new Exception("unknown"));
+        Log("start " + Environment.OSVersion + ", .NET " + Environment.Version + ", folder " + dir);
+
+        var missing = new[] { "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll", "WebView2Loader.dll" }
+            .Where(f => !File.Exists(Path.Combine(dir, f))).ToArray();
+        if (missing.Length > 0)
+        {
+            Fail("Files missing beside MCSBrowser.exe (unzip the whole folder first, don't run it from inside the zip)",
+                 new FileNotFoundException(string.Join(", ", missing)));
+            return;
+        }
+
         bool fresh;
         var mutex = new Mutex(true, "Local\\MCSKioskBrowser", out fresh);
         if (!fresh)
@@ -32,11 +64,19 @@ static class MCSBrowserApp
                 if (p.Id == me.Id || p.SessionId != me.SessionId || p.MainWindowHandle == IntPtr.Zero) continue;
                 ShowWindow(p.MainWindowHandle, 9); SetForegroundWindow(p.MainWindowHandle);
             }
+            Log("already running: brought to front");
             return;
         }
+        try { Run(); }
+        catch (Exception ex) { Fail("Browser didn't start", ex); }
+        GC.KeepAlive(mutex);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void Run()
+    {
         Application.EnableVisualStyles();
         Application.Run(new BrowserForm());
-        GC.KeepAlive(mutex);
     }
 }
 
@@ -103,18 +143,22 @@ class BrowserForm : Form
 
         // Where: BrowserScreen = 0 (normal window) or 1..n (full-screen on that screen, counted left to right)
         int screenNo;
-        int.TryParse(S("BrowserScreen", "3"), out screenNo);
+        int.TryParse(S("BrowserScreen", "0"), out screenNo);
         var screens = Screen.AllScreens.OrderBy(sc => sc.Bounds.X).ThenBy(sc => sc.Bounds.Y).ToArray();
-        if (screenNo >= 1 && screenNo <= screens.Length)
+        if (screenNo >= 1)
         {
+            // Screen not there (e.g. testing on a 1-screen PC): use the main screen
+            var target = screenNo <= screens.Length ? screens[screenNo - 1] : Screen.PrimaryScreen;
+            MCSBrowserApp.Log("screen " + screenNo + " of " + screens.Length + " -> " + target.DeviceName + " " + target.Bounds);
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
-            Bounds = screens[screenNo - 1].Bounds;
+            Bounds = target.Bounds;
         }
         else
         {
+            var wa = Screen.PrimaryScreen.WorkingArea;
             StartPosition = FormStartPosition.CenterScreen;
-            Size = new Size(1280, 800);
+            Size = new Size(Math.Min(1280, wa.Width), Math.Min(800, wa.Height));
         }
 
         // Data folder: kiosk account's own AppData (C:\MCS-Kiosk is read-only). Private = wiped every launch.
@@ -128,7 +172,11 @@ class BrowserForm : Form
             try
             {
                 var opts = new CoreWebView2EnvironmentOptions("--disable-features=msSmartScreenProtection");
-                var env = await CoreWebView2Environment.CreateAsync(null, dataDir, opts);
+                // Fixed Version runtime beside the exe (needed on tiny11 / no Edge); otherwise the installed runtime
+                string rt = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WebView2Runtime");
+                string rtDir = File.Exists(Path.Combine(rt, "msedgewebview2.exe")) ? rt : null;
+                var env = await CoreWebView2Environment.CreateAsync(rtDir, dataDir, opts);
+                MCSBrowserApp.Log("engine " + (rtDir ?? "installed runtime") + " " + env.BrowserVersionString + ", data " + dataDir);
                 await web.EnsureCoreWebView2Async(env);
                 var c = web.CoreWebView2;
                 c.Settings.AreDevToolsEnabled = false;
@@ -147,7 +195,7 @@ class BrowserForm : Form
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Browser engine (WebView2) didn't start:\n" + ex.Message, "MCS Hall", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MCSBrowserApp.Fail("Browser engine (WebView2) didn't start. Needs the WebView2Runtime folder beside MCSBrowser.exe, or the WebView2 Runtime installed", ex);
                 Close();
             }
         };
