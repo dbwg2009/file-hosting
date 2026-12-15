@@ -171,13 +171,31 @@ class BrowserForm : Form
         {
             try
             {
-                var opts = new CoreWebView2EnvironmentOptions("--disable-features=msSmartScreenProtection");
                 // Fixed Version runtime beside the exe (needed on tiny11 / no Edge); otherwise the installed runtime
                 string rt = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WebView2Runtime");
                 string rtDir = File.Exists(Path.Combine(rt, "msedgewebview2.exe")) ? rt : null;
-                var env = await CoreWebView2Environment.CreateAsync(rtDir, dataDir, opts);
-                MCSBrowserApp.Log("engine " + (rtDir ?? "installed runtime") + " " + env.BrowserVersionString + ", data " + dataDir);
-                await web.EnsureCoreWebView2Async(env);
+                string ver;
+                try { ver = CoreWebView2Environment.GetAvailableBrowserVersionString(rtDir); } catch (Exception vx) { ver = "none (" + vx.Message + ")"; }
+                bool admin = new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
+                                 .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+                MCSBrowserApp.Log("engine " + (rtDir ?? "installed runtime") + " version " + ver + ", elevated " + admin + ", data " + dataDir);
+
+                // Try: normal folder; then a fresh folder (an old/locked one, or one used at another elevation, gives 0x80080005)
+                Exception last = null;
+                string[] folders = { dataDir, dataDir + "-" + DateTime.Now.ToString("yyyyMMddHHmmss") };
+                foreach (var folder in folders)
+                {
+                    try
+                    {
+                        var env = await CoreWebView2Environment.CreateAsync(rtDir, folder, new CoreWebView2EnvironmentOptions());
+                        await web.EnsureCoreWebView2Async(env);
+                        MCSBrowserApp.Log("engine started, data " + folder);
+                        last = null;
+                        break;
+                    }
+                    catch (Exception tx) { last = tx; MCSBrowserApp.Log("engine attempt failed (" + folder + "): " + tx.Message); }
+                }
+                if (last != null) throw new Exception(last.Message + "\nEngine: " + (rtDir ?? "installed WebView2 runtime") + " " + ver + "\nElevated: " + admin, last);
                 var c = web.CoreWebView2;
                 c.Settings.AreDevToolsEnabled = false;
                 c.Settings.AreDefaultContextMenusEnabled = false;
