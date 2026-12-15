@@ -132,6 +132,23 @@ BackgroundColour=0 0 0
 ; Seconds to wait after sign-in before opening Eos (e.g. let the dongle/network come up)
 StartDelaySeconds=0
 '@
+$IniBrowser = @'
+
+; ---- Kiosk browser (MCSBrowser.exe): Pi pages only ----
+; Key that opens it (or brings it forward). Ctrl/Alt/Shift/Win + letter, digit or F1-F24. Off = no browser.
+; Changing the hotkey needs a sign-out (or restart) of the kiosk account.
+BrowserHotkey=Ctrl+Alt+B
+; First page, and the Home button
+BrowserHome=https://mcs.home.arpa
+; Hosts it may open, comma-separated, * = anything. Everything else is blocked.
+BrowserAllow=mcs.home.arpa,*.mcs.home.arpa
+; Extra toolbar buttons: Name|URL;Name|URL
+BrowserButtons=Ontime|https://ontime.mcs.home.arpa;Docs|https://docs.mcs.home.arpa
+; 0 = normal window; 1, 2, 3... = full-screen on that screen, counted left to right in Windows display settings
+BrowserScreen=3
+; false = remembers logins (normal profile); true = forgets everything when closed
+BrowserPrivate=false
+'@
 
 function Set-IniValue([string]$key, [string]$value) {
     $lines = @(Get-Content $IniPath)
@@ -221,6 +238,12 @@ static class EosWatchdog
     static extern bool LookupPrivilegeValue(string sys, string name, out long luid);
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     struct TokPriv { public int Count; public long Luid; public int Attr; }
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
+    [StructLayout(LayoutKind.Sequential)]
+    struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public int x; public int y; }
+    [DllImport("user32.dll")]
+    static extern int GetMessage(out MSG msg, IntPtr hWnd, uint min, uint max);
     [DllImport("advapi32.dll", SetLastError = true)]
     static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TokPriv newState, int len, IntPtr prev, IntPtr retLen);
 
@@ -311,6 +334,30 @@ static class EosWatchdog
         catch (Exception e) { Log("start failed: " + e.Message); }
     }
 
+    // Hotkey (kiosk.ini BrowserHotkey, e.g. Ctrl+Alt+B) opens or brings forward the kiosk browser
+    static void HotkeyThread(string spec)
+    {
+        uint mods = 0x4000, vk = 0;   // MOD_NOREPEAT
+        foreach (var part in spec.Split('+').Select(x => x.Trim().ToUpperInvariant()))
+        {
+            if (part == "CTRL" || part == "CONTROL") mods |= 2;
+            else if (part == "ALT") mods |= 1;
+            else if (part == "SHIFT") mods |= 4;
+            else if (part == "WIN") mods |= 8;
+            else if (part.Length == 1 && char.IsLetterOrDigit(part[0])) vk = part[0];
+            else if (part.StartsWith("F") && part.Length <= 3) { int f; if (int.TryParse(part.Substring(1), out f) && f >= 1 && f <= 24) vk = (uint)(0x6F + f); }
+        }
+        if (vk == 0) { Log("BrowserHotkey not understood: " + spec); return; }
+        if (!RegisterHotKey(IntPtr.Zero, 1, mods, vk)) { Log("hotkey " + spec + " not registered (in use?): " + Marshal.GetLastWin32Error()); return; }
+        Log("hotkey " + spec + " opens the browser");
+        string browser = Path.Combine(Dir, "MCSBrowser.exe");
+        MSG m;
+        while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0)
+        {
+            if (m.message == 0x0312 && File.Exists(browser)) Start(browser, "");   // WM_HOTKEY; a 2nd copy just brings the 1st forward
+        }
+    }
+
     static void Main()
     {
         bool fresh;
@@ -330,6 +377,11 @@ static class EosWatchdog
 
         var c = ReadIni();
         ApplyWallpaper(c);
+        string hk = S(c, "BrowserHotkey", "Ctrl+Alt+B");
+        if (hk.ToLowerInvariant() != "off" && File.Exists(Path.Combine(Dir, "MCSBrowser.exe")))
+        {
+            var t = new Thread(() => HotkeyThread(hk)); t.IsBackground = true; t.Start();
+        }
         Thread.Sleep(N(c, "StartDelaySeconds", 0) * 1000);
         Start(exe, args);
         Thread.Sleep(30000);
@@ -378,9 +430,30 @@ Get-Process EosWatchdog -ErrorAction SilentlyContinue | Stop-Process -Force
 $out = & $csc /nologo /target:winexe /optimize "/out:$exe" $csFile 2>&1
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) { throw "watchdog compile failed:`n$out" }
 @($Launcher, $LauncherArgs, $WatchProcess) | Set-Content (Join-Path $KioskDir 'watchdog.txt') -Encoding ASCII
+
+# Kiosk browser (WebView2 = Edge engine, built into Windows 11)
+$bsrc = Join-Path $PSScriptRoot 'browser'
+$browserExe = Join-Path $KioskDir 'MCSBrowser.exe'
+$wvExes = @()
+if (Test-Path "$bsrc\MCSBrowser.cs") {
+    Get-Process MCSBrowser -ErrorAction SilentlyContinue | Stop-Process -Force
+    Copy-Item "$bsrc\Microsoft.Web.WebView2.Core.dll", "$bsrc\Microsoft.Web.WebView2.WinForms.dll", "$bsrc\WebView2Loader.dll" $KioskDir -Force
+    $bout = & $csc /nologo /target:winexe /optimize /platform:x64 "/out:$browserExe" `
+            /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+            "/r:$KioskDir\Microsoft.Web.WebView2.Core.dll" "/r:$KioskDir\Microsoft.Web.WebView2.WinForms.dll" "$bsrc\MCSBrowser.cs" 2>&1
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $browserExe)) { throw "browser compile failed:`n$bout" }
+    Ok $browserExe
+    $wvRoot = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application"
+    $wvExes = @(Get-ChildItem $wvRoot -Recurse -Filter '*.exe' -ErrorAction SilentlyContinue | ForEach-Object FullName)
+    if ($wvExes.Count) { Ok "WebView2 runtime: $($wvExes.Count) programs allowed (rerun this script after a WebView2 update)" }
+    else { Warn "WebView2 runtime not found in ${wvRoot}: the browser won't start. Install the Evergreen WebView2 Runtime, rerun" }
+} else { Warn "no browser\MCSBrowser.cs beside this script: kiosk browser skipped" }
 Ok $exe
-if (-not (Test-Path $IniPath)) { $IniDefault | Set-Content $IniPath -Encoding ASCII; Ok "settings: $IniPath (defaults)" }
-else { Ok "settings: $IniPath (kept)" }
+if (-not (Test-Path $IniPath)) { ($IniDefault + $IniBrowser) | Set-Content $IniPath -Encoding ASCII; Ok "settings: $IniPath (defaults)" }
+else {
+    if (-not (Select-String -Path $IniPath -Pattern '^\s*BrowserHotkey\s*=' -Quiet)) { Add-Content $IniPath $IniBrowser -Encoding ASCII; Ok 'settings: browser section added' }
+    Ok "settings: $IniPath (kept)"
+}
 if ($Wallpaper) {
     if (-not (Test-Path $Wallpaper)) { throw "Wallpaper not found: $Wallpaper" }
     $wpDest = Join-Path $KioskDir ('wallpaper' + [IO.Path]::GetExtension($Wallpaper))
@@ -417,7 +490,8 @@ foreach ($e in $eosExes | Where-Object { [IO.Path]::GetFileNameWithoutExtension(
 # ---------------------------------------------------------------------------
 Step 'Assigned Access configuration'
 $allowed = [System.Collections.Generic.List[string]]::new()
-foreach ($p in @($eosExes) + @((Resolve-Path $Launcher).Path) + $ExtraApps) {
+$browserApps = if (Test-Path $browserExe) { @($browserExe) + $wvExes } else { @() }
+foreach ($p in @($eosExes) + @((Resolve-Path $Launcher).Path) + $browserApps + $ExtraApps) {
     if ($p -and -not $allowed.Contains($p)) { $allowed.Add($p) }
 }
 $esc  = [Security.SecurityElement]
@@ -460,5 +534,6 @@ if ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\
 
 Write-Host "`nDone. Restart: Windows signs in as '$KioskName' and opens Eos." -ForegroundColor Green
 Write-Host 'Get out: Ctrl+Alt+Del > Sign out > Other user > mcsdrama.'
-Write-Host 'Change wallpaper / what happens when Eos closes: .\Set-EosKiosk.ps1 -Edit  (applies within 2 s)'
+Write-Host 'Change wallpaper / what happens when Eos closes / browser: .\Set-EosKiosk.ps1 -Edit'
+Write-Host 'Kiosk browser (Pi pages): Ctrl+Alt+B'
 Write-Host 'Something Eos needs got blocked? As mcsdrama: .\Set-EosKiosk.ps1 -Status, then rerun with -ExtraApps ''<path>''.'

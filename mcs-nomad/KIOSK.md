@@ -59,6 +59,7 @@ Stick feedback under the kiosk = Windows message box over Eos ("MCS backup: done
 | K6 | Plug `MCS-BACKUP` stick | Message box "done", stick log written |
 | K7 | Ctrl+Alt+Del → Sign out → Other user → `mcsdrama` | Normal desktop |
 | K8 | Restart from `mcsdrama` | Back into kiosk |
+| K9 | Ctrl+Alt+B; Ontime button; try a link off the Pi | Browser full-screen on TS-03; Ontime loads, no cert warning; off-Pi blocked |
 
 K1 fails and Eos shows a blocked-app message, or something in Eos won't open:
 
@@ -94,6 +95,22 @@ Save → applies within 2 s, no restart. Same values from the command line (also
 | `WallpaperStyle` | `Fill`, `Fit`, `Stretch`, `Centre`, `Tile`, `Span` | `Fill` |
 | `BackgroundColour` | `R G B` | `0 0 0` |
 | `StartDelaySeconds` | wait after sign-in before opening Eos | `0` |
+
+### Kiosk browser (Pi pages)
+
+**Ctrl+Alt+B** in the kiosk opens `MCSBrowser` (Edge engine, WebView2) full-screen on screen 3. It only opens `*.mcs.home.arpa`; everything else, downloads, right-click and dev tools are blocked. The toolbar has Home, Back, Fwd, Reload, Ontime, Docs and Close. Esc minimises it, and Ctrl+Alt+B brings it back. Logins are remembered.
+
+| Key | Values | Default |
+|---|---|---|
+| `BrowserHotkey` | `Ctrl`/`Alt`/`Shift`/`Win` + letter, digit or F-key; `Off` | `Ctrl+Alt+B` (change needs a sign-out) |
+| `BrowserHome` | URL | `https://mcs.home.arpa` |
+| `BrowserAllow` | hosts, comma-separated, `*` wildcard | `mcs.home.arpa,*.mcs.home.arpa` |
+| `BrowserButtons` | `Name\|URL;Name\|URL` | Ontime, Docs |
+| `BrowserScreen` | `0` window; `1`,`2`,`3`… full-screen, counted left→right in Display settings | `3` |
+| `BrowserPrivate` | `true` forget on close; `false` remember logins | `false` |
+
+Wrong screen → Settings → System → Display, note the order left to right, set `BrowserScreen`.
+WebView2 runtime updated (Windows Update while online) → rerun `.\Set-EosKiosk.ps1`: its program paths change.
 
 Needs a re-run (not kiosk.ini): taskbar `-ShowTaskbar` (rerun without it to hide); allowed programs `-ExtraApps`.
 Watchdog log (kiosk account): `C:\Users\<kiosk>\AppData\Local\Temp\EosWatchdog.log`.
