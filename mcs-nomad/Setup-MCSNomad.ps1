@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   MCS-NOMAD full set-up (install manual MCS-INS-001: 7.1, 7.4, 7.5, A.2, A.3).
-  Start it with RUN-ME.cmd (asks for admin). Signed in as MCS-LX.
+  Start it with RUN-ME.cmd (asks for admin). Signed in as mcsdrama.
 
 .DESCRIPTION
   Menu of 6 phases, run in order. Every phase is safe to run again.
@@ -18,7 +18,7 @@ $State    = "$SetupDir\state.json"
 
 # ---- values from the install manual ---------------------------------------------------------
 $PcName     = 'MCS-NOMAD'
-$AdminUser  = 'MCS-LX'
+$AdminUser  = 'mcsdrama'
 $LxIP       = '10.101.100.101'      # onboard Realtek LAN, DESK-SW P2
 $CtrlIP     = '10.102.100.101'      # Intel AC 3168 Wi-Fi
 $PiIP       = '10.102.10.30'        # mcs-ctrl-pi: DNS, time, root CA
@@ -247,7 +247,7 @@ function Phase3 {   # Eos
     Step '3. Eos'
     foreach ($d in $ShowsRoot, "$ShowsRoot\Eos", "$ShowsRoot\QLab", "$ShowsRoot\WING") { if (-not (Test-Path $d)) { New-Item -ItemType Directory $d | Out-Null } }
     while (-not (Get-ChildItem $EosRoot -Recurse -Filter 'Eos.exe' -ErrorAction SilentlyContinue)) {
-        if (-not (Pause-For 'install Eos' @('Eos Family v3.3.x installer (etcconnect.com), run as MCS-LX', 'Accept the defaults (C:\Program Files\ETC)'))) { Todo 'Eos skipped'; return }
+        if (-not (Pause-For 'install Eos' @('Eos Family v3.3.x installer (etcconnect.com), run as mcsdrama', 'Accept the defaults (C:\Program Files\ETC)'))) { Todo 'Eos skipped'; return }
     }
     $eos = Get-ChildItem $EosRoot -Recurse -Filter 'Eos.exe' | Select-Object -First 1
     Ok "Eos: $($eos.FullName) $($eos.VersionInfo.ProductVersion)"
