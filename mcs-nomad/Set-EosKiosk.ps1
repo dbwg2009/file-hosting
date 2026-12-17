@@ -448,6 +448,7 @@ if (Test-Path "$bsrc\MCSBrowser.cs") {
     $rtSrc = Join-Path $bsrc 'WebView2Runtime'
     $rtDst = Join-Path $KioskDir 'WebView2Runtime'
     if (Test-Path "$rtSrc\msedgewebview2.exe") {
+        if (-not (Test-Path "$rtSrc\msedge.dll")) { throw "WebView2Runtime is incomplete (no msedge.dll). Use the latest MCS-Add-Browser.zip." }
         $badSig = @(Get-ChildItem $rtSrc -Recurse -Include '*.exe', '*.dll' | Get-AuthenticodeSignature | Where-Object Status -ne 'Valid')
         if ($badSig.Count) { throw "WebView2Runtime: $($badSig.Count) file(s) without a valid signature, e.g. $($badSig[0].Path) ($($badSig[0].Status)). Not installed." }
         Ok 'WebView2Runtime: all signatures valid'

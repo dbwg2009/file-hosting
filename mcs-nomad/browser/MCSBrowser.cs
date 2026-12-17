@@ -24,7 +24,7 @@ static class MCSBrowserApp
     {
         string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + m + Environment.NewLine;
         try { File.AppendAllText(LogPath, line); }
-        catch { try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "MCSBrowser.log"), line); } catch { } }
+        catch { try { LogPath = Path.Combine(Path.GetTempPath(), "MCSBrowser.log"); File.AppendAllText(LogPath, line); } catch { } }
     }
 
     internal static void Fail(string what, Exception ex)
@@ -37,7 +37,15 @@ static class MCSBrowserApp
     static void Main()
     {
         string dir = AppDomain.CurrentDomain.BaseDirectory;
+        // Log beside the exe if writable (portable copy), else in the user's own folder (kiosk: C:\MCS-Kiosk is read-only)
         LogPath = Path.Combine(dir, "MCSBrowser.log");
+        try { File.AppendAllText(LogPath, ""); }
+        catch
+        {
+            string ud = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MCSBrowser");
+            try { Directory.CreateDirectory(ud); } catch { }
+            LogPath = Path.Combine(ud, "MCSBrowser.log");
+        }
         // Handlers first, before anything touches the WebView2 DLLs
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (s, e) => Fail("Browser error", e.Exception);
@@ -231,6 +239,11 @@ class BrowserForm : Form
                 // runtime beside the exe (tiny11 / no Edge). The bundled one needs read/run for the app-container SIDs.
                 string rt = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WebView2Runtime");
                 bool haveRt = File.Exists(Path.Combine(rt, "msedgewebview2.exe"));
+                if (haveRt && !File.Exists(Path.Combine(rt, "msedge.dll")))
+                {
+                    MCSBrowserApp.Log("bundled runtime incomplete: no msedge.dll in " + rt);
+                    haveRt = false;
+                }
                 string instVer = null;
                 try { instVer = CoreWebView2Environment.GetAvailableBrowserVersionString(null); } catch (Exception vx) { MCSBrowserApp.Log("installed runtime: none (" + vx.Message + ")"); }
                 bool admin = new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
